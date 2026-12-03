@@ -1,0 +1,43 @@
+﻿{
+    "schema_version":  "1.0",
+    "workload_id":  "lmstudio-response-expectation-fail-001",
+    "description":  "First live inference test using Qwen3 4B through LM Studio.",
+    "target":  {
+                   "adapter":  "openai_compatible",
+                   "config":  {
+                                  "base_url":  "http://localhost:1234/v1",
+                                  "model":  "qwen3-4b-instruct-2507",
+                                  "timeout_seconds":  90
+                              }
+               },
+    "execution":  {
+                      "seed":  42,
+                      "timeout_seconds":  120,
+                      "repeat_count":  1
+                  },
+    "requests":  [
+                     {
+                         "id":  "lmstudio-request-001",
+                         "input":  {
+                                       "prompt":  "Reply with exactly this text: REPROFORGE_LMSTUDIO_OK"
+                                   },
+                         "parameters":  {
+                                            "temperature":  0,
+                                            "max_tokens":  64
+                                        }
+                     }
+                 ],
+    "failure_oracle":  {
+                           "kind":  "response_expectation",
+                           "request_id":  "lmstudio-request-001",
+                           "match":  "equals",
+                           "value":  "THIS_IS_NOT_THE_EXPECTED_RESPONSE"
+                       },
+    "minimization":  {
+                         "enabled":  false,
+                         "reduction_units":  [
+                                                 "requests"
+                                             ],
+                         "preserve_order":  true
+                     }
+}

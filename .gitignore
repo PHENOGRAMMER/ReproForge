@@ -1,0 +1,32 @@
+# Local Python environments
+.venv/
+venv/
+
+# Competitor research repositories — never publish
+/llmprobe/
+/conform/
+/ekka/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build outputs
+build/
+dist/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Local databases and runtime output
+*.sqlite3
+*.db
+/artifacts/

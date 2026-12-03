@@ -1,0 +1,146 @@
+﻿"""Declarative failure-oracle evaluation."""
+
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict
+
+from reproforge.core.models import (
+    ExceptionSignatureOracle,
+    ResponseExpectationOracle,
+    ResponseSignatureOracle,
+)
+
+
+class ReplayOutcome(StrEnum):
+    """Possible classifications for a replay."""
+
+    FAIL = "FAIL"
+    PASS = "PASS"
+    INCONCLUSIVE = "INCONCLUSIVE"
+
+
+class OracleEvaluation(BaseModel):
+    """Structured result of evaluating a replay against its oracle."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: ReplayOutcome
+    reason: str
+
+
+def evaluate_exception_oracle(
+    oracle: ExceptionSignatureOracle,
+    exception: Exception | None,
+) -> OracleEvaluation:
+    """Evaluate whether an observed exception matches the declared target."""
+
+    if exception is None:
+        return OracleEvaluation(
+            outcome=ReplayOutcome.PASS,
+            reason="No exception was raised; the target failure was not observed.",
+        )
+
+    observed_type = type(exception).__name__
+    observed_message = str(exception)
+
+    if observed_type != oracle.exception_type:
+        return OracleEvaluation(
+            outcome=ReplayOutcome.INCONCLUSIVE,
+            reason=(
+                f"Observed exception type {observed_type!r} does not match "
+                f"expected type {oracle.exception_type!r}."
+            ),
+        )
+
+    if (
+        oracle.message_contains is not None
+        and oracle.message_contains not in observed_message
+    ):
+        return OracleEvaluation(
+            outcome=ReplayOutcome.INCONCLUSIVE,
+            reason=(
+                "Exception type matched, but its message did not contain "
+                f"{oracle.message_contains!r}."
+            ),
+        )
+
+    return OracleEvaluation(
+        outcome=ReplayOutcome.FAIL,
+        reason="The declared target exception signature was observed.",
+    )
+
+
+def evaluate_response_oracle(
+    oracle: ResponseSignatureOracle | ResponseExpectationOracle,
+    response: dict[str, Any],
+) -> OracleEvaluation:
+    """Evaluate normalized response content against a deterministic oracle.
+
+    response_signature:
+        A matching pattern means the target failure was reproduced.
+
+    response_expectation:
+        A matching pattern means the response satisfied the expectation.
+        A mismatch means the target failure was reproduced.
+    """
+
+    if "content" not in response:
+        return OracleEvaluation(
+            outcome=ReplayOutcome.INCONCLUSIVE,
+            reason=(
+                f"Request {oracle.request_id!r} completed without a "
+                "normalized 'content' field."
+            ),
+        )
+
+    content = response["content"]
+
+    if not isinstance(content, str):
+        return OracleEvaluation(
+            outcome=ReplayOutcome.INCONCLUSIVE,
+            reason=(
+                f"Request {oracle.request_id!r} returned non-string "
+                "response content."
+            ),
+        )
+
+    if oracle.match == "equals":
+        matched = content == oracle.value
+    else:
+        matched = oracle.value in content
+
+    if isinstance(oracle, ResponseSignatureOracle):
+        if matched:
+            return OracleEvaluation(
+                outcome=ReplayOutcome.FAIL,
+                reason=(
+                    f"Known bad response signature matched for request "
+                    f"{oracle.request_id!r}."
+                ),
+            )
+
+        return OracleEvaluation(
+            outcome=ReplayOutcome.PASS,
+            reason=(
+                f"Known bad response signature was not observed for "
+                f"request {oracle.request_id!r}."
+            ),
+        )
+
+    if matched:
+        return OracleEvaluation(
+            outcome=ReplayOutcome.PASS,
+            reason=(
+                f"Expected response condition matched for request "
+                f"{oracle.request_id!r}."
+            ),
+        )
+
+    return OracleEvaluation(
+        outcome=ReplayOutcome.FAIL,
+        reason=(
+            f"Expected response condition was violated for request "
+            f"{oracle.request_id!r}."
+        ),
+    )

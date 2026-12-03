@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "workload_id": "ollama-qwen3-sampling-seeded-42-001",
+  "description": "First live inference test using Qwen3 4B through LM Studio.",
+  "target": {
+    "adapter": "openai_compatible",
+    "config": {
+      "base_url": "http://localhost:11434/v1",
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "timeout_seconds": 90,
+      "runtime_metadata": {
+        "runtime_name": "Ollama",
+        "context_length": 4096,
+        "gpu_allocation": "73% GPU / 27% CPU",
+        "quantization": "Q4_K_M"
+      }
+    }
+  },
+  "execution": {
+    "seed": 42,
+    "timeout_seconds": 120,
+    "repeat_count": 21
+  },
+  "requests": [
+    {
+      "id": "lmstudio-request-001",
+      "input": {
+        "prompt": "Explain why continuous batching improves LLM inference serving in one concise sentence."
+      },
+      "parameters": {
+        "temperature": 0.8,
+        "max_tokens": 64
+      }
+    }
+  ],
+  "failure_oracle": {
+    "kind": "response_signature",
+    "request_id": "lmstudio-request-001",
+    "match": "contains",
+    "value": "REPROFORGE_KNOWN_BAD_RESPONSE"
+  },
+  "minimization": {
+    "enabled": false,
+    "reduction_units": [
+      "requests"
+    ],
+    "preserve_order": true
+  }
+}

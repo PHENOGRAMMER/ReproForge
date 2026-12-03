@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0",
+  "workload_id": "synthetic-intermittent-stability-005",
+  "description": "Five-attempt intermittent failure experiment with stability-aware minimization.",
+  "target": {
+    "adapter": "synthetic",
+    "config": {
+      "intermittent_failure_schedule": [true, false, true, false, true]
+    }
+  },
+  "execution": {
+    "seed": null,
+    "timeout_seconds": 5.0,
+    "repeat_count": 5
+  },
+  "requests": [
+    {
+      "id": "request-arm",
+      "input": {
+        "action": "arm"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "request-stabilize",
+      "input": {
+        "action": "stabilize"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "request-trigger",
+      "input": {
+        "action": "infer",
+        "prompt": "trigger"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "request-control",
+      "input": {
+        "action": "infer",
+        "prompt": "control"
+      },
+      "parameters": {}
+    }
+  ],
+  "failure_oracle": {
+    "kind": "exception_signature",
+    "exception_type": "SyntheticInferenceError",
+    "message_contains": "armed synthetic failure triggered"
+  },
+  "minimization": {
+    "enabled": true,
+    "reduction_units": ["requests"],
+    "preserve_order": true,
+    "minimum_failure_count": 4,
+    "minimum_failure_rate": 0.8
+  }
+}

@@ -1,0 +1,132 @@
+﻿"""Deterministic, stateful adapter for testing ReproForge."""
+
+from typing import Any
+
+from reproforge.core.models import RequestSpec
+
+
+class SyntheticInferenceError(RuntimeError):
+    """The intentionally triggered target failure."""
+
+
+class SyntheticAdapterError(RuntimeError):
+    """An invalid synthetic request or adapter operation."""
+
+
+class SyntheticAdapter:
+    """Stateful inference substitute with deterministic failure controls."""
+
+    def __init__(
+        self,
+        config: dict[str, Any] | None = None,
+        attempt_number: int = 1,
+    ) -> None:
+        self._armed = False
+        self._stage = 0
+        self._stabilized = False
+        self._attempt_number = attempt_number
+
+        schedule = (config or {}).get("intermittent_failure_schedule")
+
+        if schedule is not None:
+            if not isinstance(schedule, list) or not all(
+                type(value) is bool for value in schedule
+            ):
+                raise SyntheticAdapterError(
+                    "intermittent_failure_schedule must be a list of booleans"
+                )
+
+            if attempt_number < 1 or attempt_number > len(schedule):
+                raise SyntheticAdapterError(
+                    "intermittent_failure_schedule does not contain "
+                    f"attempt {attempt_number}"
+                )
+
+        self._intermittent_failure_schedule = schedule
+
+    def execute(self, request: RequestSpec) -> dict[str, Any]:
+        """Execute a synthetic state transition or inference request."""
+
+        action = request.input.get("action")
+
+        if action == "initialize":
+            if self._stage == 0:
+                self._stage = 1
+                status = "initialized"
+            else:
+                status = "ignored"
+
+            return {"request_id": request.id, "status": status}
+
+        if action == "load":
+            if self._stage == 1:
+                self._stage = 2
+                status = "loaded"
+            else:
+                status = "ignored"
+
+            return {"request_id": request.id, "status": status}
+
+        if action == "configure":
+            if self._stage == 2:
+                self._stage = 3
+                status = "configured"
+            else:
+                status = "ignored"
+
+            return {"request_id": request.id, "status": status}
+
+        if action == "stabilize":
+            self._stabilized = True
+            return {
+                "request_id": request.id,
+                "status": "stabilized",
+            }
+
+        # Preserve the original two-stage failure mechanism.
+        if action == "arm":
+            self._armed = True
+            return {
+                "request_id": request.id,
+                "status": "armed",
+            }
+
+        if action != "infer":
+            raise SyntheticAdapterError(
+                f"Unsupported synthetic action: {action!r}"
+            )
+
+        prompt: Any = request.input.get("prompt")
+
+        if not isinstance(prompt, str):
+            raise SyntheticAdapterError(
+                "Synthetic inference requires a string prompt"
+            )
+
+        if prompt == "unrelated-error":
+            raise RuntimeError("unrelated synthetic runtime error")
+
+        if prompt == "trigger" and (self._armed or self._stage == 3):
+            should_fail = True
+
+            if (
+                self._intermittent_failure_schedule is not None
+                and not self._stabilized
+            ):
+                should_fail = self._intermittent_failure_schedule[
+                    self._attempt_number - 1
+                ]
+
+            if should_fail:
+                raise SyntheticInferenceError(
+                    "armed synthetic failure triggered"
+                )
+
+        return {
+            "request_id": request.id,
+            "output": f"synthetic response: {prompt}",
+            "content": f"synthetic response: {prompt}",
+        }
+
+    def close(self) -> None:
+        """Synthetic adapter has no external resources to release."""

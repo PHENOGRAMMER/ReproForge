@@ -1,0 +1,51 @@
+{
+  "schema_version": "1.0",
+  "workload_id": "synthetic-buffer-failure-001",
+  "description": "Stateful synthetic inference failure for minimisation tests",
+  "target": {
+    "adapter": "synthetic",
+    "config": {}
+  },
+  "execution": {
+    "seed": 42,
+    "timeout_seconds": 15,
+    "repeat_count": 1
+  },
+  "requests": [
+    {
+      "id": "request-arm",
+      "input": {
+        "action": "arm"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "request-trigger",
+      "input": {
+        "action": "infer",
+        "prompt": "trigger"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "request-control",
+      "input": {
+        "action": "infer",
+        "prompt": "control"
+      },
+      "parameters": {}
+    }
+  ],
+  "failure_oracle": {
+    "kind": "exception_signature",
+    "exception_type": "SyntheticInferenceError",
+    "message_contains": "armed synthetic failure"
+  },
+  "minimization": {
+    "enabled": true,
+    "reduction_units": [
+      "requests"
+    ],
+    "preserve_order": true
+  }
+}

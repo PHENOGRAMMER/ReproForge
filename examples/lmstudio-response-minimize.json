@@ -1,0 +1,63 @@
+﻿{
+  "schema_version": "1.0",
+  "workload_id": "lmstudio-response-minimize-001",
+  "description": "Three-request LM Studio workload for response-based failure minimisation.",
+  "target": {
+    "adapter": "openai_compatible",
+    "config": {
+      "base_url": "http://localhost:1234/v1",
+      "model": "qwen3-4b-instruct-2507",
+      "timeout_seconds": 90
+    }
+  },
+  "execution": {
+    "seed": 42,
+    "timeout_seconds": 120,
+    "repeat_count": 1
+  },
+  "requests": [
+    {
+      "id": "lmstudio-prelude-001",
+      "input": {
+        "prompt": "Reply with exactly: REPROFORGE_PRELUDE_A"
+      },
+      "parameters": {
+        "temperature": 0,
+        "max_tokens": 64
+      }
+    },
+    {
+      "id": "lmstudio-prelude-002",
+      "input": {
+        "prompt": "Reply with exactly: REPROFORGE_PRELUDE_B"
+      },
+      "parameters": {
+        "temperature": 0,
+        "max_tokens": 64
+      }
+    },
+    {
+      "id": "lmstudio-target-001",
+      "input": {
+        "prompt": "Reply with exactly: REPROFORGE_LMSTUDIO_TARGET_OK"
+      },
+      "parameters": {
+        "temperature": 0,
+        "max_tokens": 64
+      }
+    }
+  ],
+  "failure_oracle": {
+    "kind": "response_expectation",
+    "request_id": "lmstudio-target-001",
+    "match": "equals",
+    "value": "THIS_IS_NOT_THE_EXPECTED_RESPONSE"
+  },
+  "minimization": {
+    "enabled": true,
+    "reduction_units": [
+      "requests"
+    ],
+    "preserve_order": true
+  }
+}

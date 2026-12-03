@@ -1,0 +1,537 @@
+{
+  "schema_version": "1.0",
+  "workload_id": "synthetic-minimization-064",
+  "description": "Sixty-four-request synthetic workload with a four-stage ordered state dependency and sixty irrelevant inference requests. Evaluates failure-preserving minimization across separated essential operations.",
+  "target": {
+    "adapter": "synthetic",
+    "config": {}
+  },
+  "execution": {
+    "seed": 42,
+    "timeout_seconds": 15,
+    "repeat_count": 1
+  },
+  "requests": [
+    {
+      "id": "control-pre-001",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-001"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-002",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-002"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-003",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-003"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-004",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-004"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-005",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-005"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-006",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-006"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-007",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-007"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-008",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-008"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-009",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-009"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-010",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-010"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-011",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-011"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-012",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-012"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-013",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-013"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-014",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-014"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-015",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-015"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "stage-initialize-016",
+      "input": {
+        "action": "initialize"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-017",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-017"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-018",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-018"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-019",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-019"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-020",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-020"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-021",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-021"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-022",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-022"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-023",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-023"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-024",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-024"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-025",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-025"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-026",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-026"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-027",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-027"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-028",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-028"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-029",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-029"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-030",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-030"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-031",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-031"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "stage-load-032",
+      "input": {
+        "action": "load"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-033",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-033"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-034",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-034"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-035",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-035"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-036",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-036"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-037",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-037"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-038",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-038"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-039",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-039"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-040",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-040"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-041",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-041"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-042",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-042"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-043",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-043"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-044",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-044"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-045",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-045"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-046",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-046"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-047",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-047"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "stage-configure-048",
+      "input": {
+        "action": "configure"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-049",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-049"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-050",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-050"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-051",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-051"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-052",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-052"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-053",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-053"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-054",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-054"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-055",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-055"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-056",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-056"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-057",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-057"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-058",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-058"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-059",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-059"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-060",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-060"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-061",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-061"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-062",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-062"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-063",
+      "input": {
+        "action": "infer",
+        "prompt": "irrelevant-control-063"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "failure-trigger-064",
+      "input": {
+        "action": "infer",
+        "prompt": "trigger"
+      },
+      "parameters": {}
+    }
+  ],
+  "failure_oracle": {
+    "kind": "exception_signature",
+    "exception_type": "SyntheticInferenceError",
+    "message_contains": "armed synthetic failure"
+  },
+  "minimization": {
+    "enabled": true,
+    "reduction_units": [
+      "requests"
+    ],
+    "preserve_order": true
+  }
+}

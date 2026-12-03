@@ -1,0 +1,123 @@
+{
+  "schema_version": "1.0",
+  "workload_id": "synthetic-minimization-001",
+  "description": "Twelve-request synthetic workload containing irrelevant inference requests and a stateful failure-triggering sequence. Tests automated failure-preserving request minimization.",
+  "target": {
+    "adapter": "synthetic",
+    "config": {}
+  },
+  "execution": {
+    "seed": 42,
+    "timeout_seconds": 15,
+    "repeat_count": 1
+  },
+  "requests": [
+    {
+      "id": "control-pre-001",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-one"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-002",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-two"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-003",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-three"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-004",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-four"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-005",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-five"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "state-arm-001",
+      "input": {
+        "action": "arm"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-001",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-one"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-002",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-two"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-003",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-three"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-004",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-four"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-005",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-five"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "failure-trigger-001",
+      "input": {
+        "action": "infer",
+        "prompt": "trigger"
+      },
+      "parameters": {}
+    }
+  ],
+  "failure_oracle": {
+    "kind": "exception_signature",
+    "exception_type": "SyntheticInferenceError",
+    "message_contains": "armed synthetic failure"
+  },
+  "minimization": {
+    "enabled": true,
+    "reduction_units": [
+      "requests"
+    ],
+    "preserve_order": true
+  }
+}

@@ -1,0 +1,304 @@
+﻿from __future__ import annotations
+
+import json
+import re
+from datetime import UTC, datetime
+from hashlib import sha256
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
+
+from pydantic import BaseModel, Field, ValidationError
+
+from reproforge.core.models import WorkloadSpec
+from reproforge.core.oracle import ReplayOutcome
+from reproforge.core.replay import ReplayReport
+from reproforge.minimizers.request_minimizer import MinimizationReport
+
+_CONTENT_FILES = {
+    "original_workload.json",
+    "minimized_workload.json",
+    "minimization_report.json",
+    "final_replay_report.json",
+}
+
+_MAX_ENTRY_SIZE = 50 * 1024 * 1024
+_MAX_TOTAL_SIZE = 100 * 1024 * 1024
+
+
+class CapsuleVerificationReport(BaseModel):
+    valid: bool
+    workload_id: str | None = None
+    verified_files: list[str] = Field(default_factory=list)
+    errors: list[str] = Field(default_factory=list)
+
+
+def _json_bytes(data: object) -> bytes:
+    return (
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    ).encode("utf-8")
+
+
+def _tool_version() -> str:
+    try:
+        return version("reproforge")
+    except PackageNotFoundError:
+        return "unknown"
+
+
+def create_capsule(
+    output_path: Path,
+    original_workload: WorkloadSpec,
+    minimization_report: MinimizationReport,
+    final_replay_report: ReplayReport,
+) -> Path:
+    """Create a portable capsule after verifying failure reproduction."""
+
+    if minimization_report.status != "completed":
+        raise ValueError(
+            "Cannot create a capsule from an incomplete minimisation."
+        )
+
+    if final_replay_report.outcome is not ReplayOutcome.FAIL:
+        raise ValueError(
+            "The minimized workload must reproduce the declared failure "
+            "before a capsule can be created."
+        )
+
+    if final_replay_report.workload_id != minimization_report.workload_id:
+        raise ValueError("The final replay belongs to a different workload.")
+
+    if original_workload.workload_id != minimization_report.workload_id:
+        raise ValueError("The original workload does not match the minimisation.")
+
+    if (
+        [
+            request.id
+            for request in minimization_report.minimized_workload.requests
+        ]
+        != minimization_report.minimized_request_ids
+    ):
+        raise ValueError("The minimisation report does not match its workload.")
+
+    files = {
+        "original_workload.json": _json_bytes(
+            original_workload.model_dump(mode="json")
+        ),
+        "minimized_workload.json": _json_bytes(
+            minimization_report.minimized_workload.model_dump(mode="json")
+        ),
+        "minimization_report.json": _json_bytes(
+            minimization_report.model_dump(
+                mode="json",
+                exclude={"minimized_workload"},
+            )
+        ),
+        "final_replay_report.json": _json_bytes(
+            final_replay_report.model_dump(mode="json")
+        ),
+    }
+
+    manifest = {
+        "format": "reproforge-failure-capsule",
+        "schema_version": "1.0",
+        "workload_id": original_workload.workload_id,
+        "tool_version": _tool_version(),
+        "created_at": datetime.now(UTC).isoformat(),
+        "files": {
+            name: {
+                "sha256": sha256(content).hexdigest(),
+                "size_bytes": len(content),
+            }
+            for name, content in files.items()
+        },
+    }
+
+    files["manifest.json"] = _json_bytes(manifest)
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = output_path.with_name(output_path.name + ".tmp")
+
+    try:
+        with ZipFile(
+            temporary_path,
+            mode="w",
+            compression=ZIP_DEFLATED,
+            compresslevel=9,
+        ) as archive:
+            for name, content in files.items():
+                archive.writestr(name, content)
+
+        temporary_path.replace(output_path)
+
+        verification = verify_capsule(output_path)
+        if not verification.valid:
+            output_path.unlink(missing_ok=True)
+            raise ValueError(
+                "The generated capsule failed verification: "
+                + "; ".join(verification.errors)
+            )
+
+    except Exception:
+        temporary_path.unlink(missing_ok=True)
+        raise
+
+    return output_path
+
+
+def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
+    """Verify capsule structure, checksums, schemas and replay evidence."""
+
+    try:
+        with ZipFile(capsule_path, mode="r") as archive:
+            entries = archive.infolist()
+            names = [entry.filename for entry in entries]
+
+            if len(names) != len(set(names)):
+                raise ValueError("The capsule contains duplicate filenames.")
+
+            expected_names = _CONTENT_FILES | {"manifest.json"}
+
+            if set(names) != expected_names:
+                missing = expected_names - set(names)
+                unexpected = set(names) - expected_names
+                raise ValueError(
+                    f"Unexpected capsule contents. Missing: {sorted(missing)}; "
+                    f"unexpected: {sorted(unexpected)}"
+                )
+
+            total_size = 0
+
+            for entry in entries:
+                if entry.flag_bits & 0x1:
+                    raise ValueError("Encrypted capsule entries are not supported.")
+
+                if entry.file_size > _MAX_ENTRY_SIZE:
+                    raise ValueError(
+                        f"Capsule entry exceeds size limit: {entry.filename}"
+                    )
+
+                total_size += entry.file_size
+
+            if total_size > _MAX_TOTAL_SIZE:
+                raise ValueError("The capsule exceeds the total uncompressed size limit.")
+
+            manifest = json.loads(archive.read("manifest.json"))
+
+            if not isinstance(manifest, dict):
+                raise ValueError("The capsule manifest must be a JSON object.")
+
+            if manifest.get("format") != "reproforge-failure-capsule":
+                raise ValueError("Unrecognized capsule format.")
+
+            if manifest.get("schema_version") != "1.0":
+                raise ValueError("Unsupported capsule schema version.")
+
+            manifest_files = manifest.get("files")
+
+            if not isinstance(manifest_files, dict):
+                raise ValueError("The manifest files field is invalid.")
+
+            if set(manifest_files) != _CONTENT_FILES:
+                raise ValueError("The manifest does not describe the expected files.")
+
+            contents: dict[str, bytes] = {}
+
+            for name in sorted(_CONTENT_FILES):
+                metadata = manifest_files[name]
+
+                if not isinstance(metadata, dict):
+                    raise ValueError(f"Invalid manifest metadata for {name}.")
+
+                expected_hash = metadata.get("sha256")
+                expected_size = metadata.get("size_bytes")
+
+                if (
+                    not isinstance(expected_hash, str)
+                    or re.fullmatch(r"[0-9a-f]{64}", expected_hash) is None
+                ):
+                    raise ValueError(f"Invalid SHA-256 value for {name}.")
+
+                if (
+                    not isinstance(expected_size, int)
+                    or isinstance(expected_size, bool)
+                    or expected_size < 0
+                ):
+                    raise ValueError(f"Invalid file size in manifest for {name}.")
+
+                content = archive.read(name)
+
+                if len(content) != expected_size:
+                    raise ValueError(f"File size mismatch for {name}.")
+
+                actual_hash = sha256(content).hexdigest()
+
+                if actual_hash != expected_hash:
+                    raise ValueError(f"SHA-256 mismatch for {name}.")
+
+                contents[name] = content
+
+        original = WorkloadSpec.model_validate_json(
+            contents["original_workload.json"]
+        )
+        minimized = WorkloadSpec.model_validate_json(
+            contents["minimized_workload.json"]
+        )
+        minimization = json.loads(contents["minimization_report.json"])
+        replay = ReplayReport.model_validate_json(
+            contents["final_replay_report.json"]
+        )
+
+        workload_id = manifest.get("workload_id")
+
+        if not isinstance(workload_id, str) or not workload_id:
+            raise ValueError("The manifest workload ID is invalid.")
+
+        if not (
+            original.workload_id
+            == minimized.workload_id
+            == replay.workload_id
+            == workload_id
+        ):
+            raise ValueError("Workload IDs are inconsistent across capsule files.")
+
+        if minimization.get("status") != "completed":
+            raise ValueError("The minimisation report is not complete.")
+
+        if minimization.get("workload_id") != workload_id:
+            raise ValueError("The minimisation report belongs to another workload.")
+
+        minimized_ids = [request.id for request in minimized.requests]
+
+        if minimization.get("minimized_request_ids") != minimized_ids:
+            raise ValueError("The minimized workload does not match its report.")
+
+        original_ids = [request.id for request in original.requests]
+
+        if minimization.get("original_request_ids") != original_ids:
+            raise ValueError("The original workload does not match its report.")
+
+        if minimization.get("final_outcome") != ReplayOutcome.FAIL.value:
+            raise ValueError("The minimisation report does not record a reproduced failure.")
+
+        if replay.outcome is not ReplayOutcome.FAIL:
+            raise ValueError("The final replay evidence does not show the expected failure.")
+
+        return CapsuleVerificationReport(
+            valid=True,
+            workload_id=workload_id,
+            verified_files=sorted(expected_names),
+        )
+
+    except (
+        OSError,
+        BadZipFile,
+        RuntimeError,
+        ValueError,
+        TypeError,
+        KeyError,
+        ValidationError,
+    ) as exc:
+        return CapsuleVerificationReport(
+            valid=False,
+            errors=[str(exc)],
+        )

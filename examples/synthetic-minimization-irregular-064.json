@@ -1,0 +1,537 @@
+{
+  "schema_version": "1.0",
+  "workload_id": "synthetic-minimization-irregular-064",
+  "description": "Sixty-four-request synthetic workload with four ordered state transitions at irregular positions 7, 29, 46 and 59, surrounded by sixty irrelevant inference requests. Evaluates failure-preserving minimization when essential requests do not align with balanced partition boundaries.",
+  "target": {
+    "adapter": "synthetic",
+    "config": {}
+  },
+  "execution": {
+    "seed": 42,
+    "timeout_seconds": 15,
+    "repeat_count": 1
+  },
+  "requests": [
+    {
+      "id": "control-pre-001",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-001"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-002",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-002"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-003",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-003"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-004",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-004"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-005",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-005"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-006",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-006"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "stage-initialize-007",
+      "input": {
+        "action": "initialize"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-008",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-008"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-009",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-009"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-010",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-010"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-011",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-011"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-012",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-012"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-013",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-013"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-014",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-014"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-015",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-015"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-016",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-016"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-017",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-017"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-018",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-018"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-019",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-019"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-020",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-020"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-021",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-021"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-022",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-022"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-023",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-023"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-024",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-024"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-025",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-025"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-026",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-026"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-027",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-027"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-a-028",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-028"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "stage-load-029",
+      "input": {
+        "action": "load"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-030",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-030"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-031",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-031"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-032",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-032"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-033",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-033"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-034",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-034"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-035",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-035"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-036",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-036"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-037",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-037"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-038",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-038"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-039",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-039"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-040",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-040"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-041",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-041"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-042",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-042"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-043",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-043"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-044",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-044"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-b-045",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-045"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "stage-configure-046",
+      "input": {
+        "action": "configure"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-047",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-047"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-048",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-048"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-049",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-049"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-050",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-050"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-051",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-051"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-052",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-052"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-053",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-053"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-054",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-054"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-055",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-055"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-056",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-056"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-057",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-057"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-c-058",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-058"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "failure-trigger-059",
+      "input": {
+        "action": "infer",
+        "prompt": "trigger"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-060",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-060"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-061",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-061"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-062",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-062"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-063",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-063"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-post-064",
+      "input": {
+        "action": "infer",
+        "prompt": "irregular-control-064"
+      },
+      "parameters": {}
+    }
+  ],
+  "failure_oracle": {
+    "kind": "exception_signature",
+    "exception_type": "SyntheticInferenceError",
+    "message_contains": "armed synthetic failure"
+  },
+  "minimization": {
+    "enabled": true,
+    "reduction_units": [
+      "requests"
+    ],
+    "preserve_order": true
+  }
+}

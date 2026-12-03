@@ -1,0 +1,283 @@
+{
+  "schema_version": "1.0",
+  "workload_id": "synthetic-minimization-032",
+  "description": "Thirty-two-request synthetic workload for evaluating delta-debugging scalability.",
+  "target": {
+    "adapter": "synthetic",
+    "config": {}
+  },
+  "execution": {
+    "seed": 42,
+    "timeout_seconds": 15,
+    "repeat_count": 1
+  },
+  "requests": [
+    {
+      "id": "control-pre-001",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-001"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-002",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-002"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-003",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-003"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-004",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-004"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-005",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-005"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-006",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-006"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-007",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-007"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-008",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-008"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-009",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-009"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-010",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-010"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-011",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-011"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-012",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-012"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-013",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-013"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-014",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-014"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-pre-015",
+      "input": {
+        "action": "infer",
+        "prompt": "control-prelude-015"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "state-arm-016",
+      "input": {
+        "action": "arm"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-017",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-017"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-018",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-018"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-019",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-019"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-020",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-020"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-021",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-021"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-022",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-022"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-023",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-023"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-024",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-024"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-025",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-025"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-026",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-026"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-027",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-027"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-028",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-028"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-029",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-029"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-030",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-030"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "control-middle-031",
+      "input": {
+        "action": "infer",
+        "prompt": "control-middle-031"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "failure-trigger-032",
+      "input": {
+        "action": "infer",
+        "prompt": "trigger"
+      },
+      "parameters": {}
+    }
+  ],
+  "failure_oracle": {
+    "kind": "exception_signature",
+    "exception_type": "SyntheticInferenceError",
+    "message_contains": "armed synthetic failure"
+  },
+  "minimization": {
+    "enabled": true,
+    "reduction_units": [
+      "requests"
+    ],
+    "preserve_order": true
+  }
+}
