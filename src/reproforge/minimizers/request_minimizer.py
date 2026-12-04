@@ -13,6 +13,10 @@ from reproforge.core.models import (
 )
 from reproforge.core.oracle import ReplayOutcome
 from reproforge.core.replay import ReplayEngine, ReplayReport
+from reproforge.core.statistics import (
+    WilsonScoreInterval,
+    wilson_score_interval,
+)
 
 
 class ReplayRunner(Protocol):
@@ -28,6 +32,7 @@ class MinimizationStep(BaseModel):
     failure_count: int = Field(ge=0)
     attempt_count: int = Field(ge=1)
     failure_rate: float = Field(ge=0.0, le=1.0)
+    wilson_interval: WilsonScoreInterval
     accepted: bool
 
 
@@ -39,6 +44,19 @@ class MinimizationReport(BaseModel):
 
     minimum_failure_count: int = Field(ge=1)
     minimum_failure_rate: float = Field(ge=0.0, le=1.0)
+
+    wilson_confidence_level: float = Field(
+        gt=0.0,
+        lt=1.0,
+    )
+    minimum_wilson_lower_bound: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+    )
+
+    original_wilson_interval: WilsonScoreInterval
+    final_wilson_interval: WilsonScoreInterval
 
     original_failure_count: int = Field(ge=0)
     original_attempt_count: int = Field(ge=1)
@@ -88,19 +106,55 @@ class RequestMinimizer:
         return failure_count, attempt_count, failure_rate
 
     @classmethod
+    def _wilson_interval(
+        cls,
+        report: ReplayReport,
+        workload: WorkloadSpec,
+    ) -> WilsonScoreInterval:
+        """Calculate the Wilson interval for a replay report."""
+
+        failure_count, attempt_count, _ = cls._failure_statistics(report)
+
+        return wilson_score_interval(
+            failure_count,
+            attempt_count,
+            workload.minimization.wilson_confidence_level,
+        )
+
+    @classmethod
     def _meets_failure_policy(
         cls,
         report: ReplayReport,
         workload: WorkloadSpec,
     ) -> bool:
-        """Check whether a replay satisfies the workload's preservation policy."""
+        """Check frequency and optional confidence-bound requirements."""
 
-        failure_count, _, failure_rate = cls._failure_statistics(report)
-
-        return (
-            failure_count >= workload.minimization.minimum_failure_count
-            and failure_rate >= workload.minimization.minimum_failure_rate
+        failure_count, attempt_count, failure_rate = (
+            cls._failure_statistics(report)
         )
+
+        policy = workload.minimization
+
+        if failure_count < policy.minimum_failure_count:
+            return False
+
+        if failure_rate < policy.minimum_failure_rate:
+            return False
+
+        if policy.minimum_wilson_lower_bound is not None:
+            interval = wilson_score_interval(
+                failure_count,
+                attempt_count,
+                policy.wilson_confidence_level,
+            )
+
+            if (
+                interval.lower_bound
+                < policy.minimum_wilson_lower_bound
+            ):
+                return False
+
+        return True
 
     def minimize(self, workload: WorkloadSpec) -> MinimizationReport:
         original_requests = list(workload.requests)
@@ -123,6 +177,11 @@ class RequestMinimizer:
             original_failure_rate,
         ) = self._failure_statistics(initial_report)
 
+        original_wilson_interval = self._wilson_interval(
+            initial_report,
+            workload,
+        )
+
         policy = workload.minimization
 
         if not self._meets_failure_policy(initial_report, workload):
@@ -133,6 +192,12 @@ class RequestMinimizer:
                 final_outcome=initial_report.outcome,
                 minimum_failure_count=policy.minimum_failure_count,
                 minimum_failure_rate=policy.minimum_failure_rate,
+                wilson_confidence_level=policy.wilson_confidence_level,
+                minimum_wilson_lower_bound=(
+                    policy.minimum_wilson_lower_bound
+                ),
+                original_wilson_interval=original_wilson_interval,
+                final_wilson_interval=original_wilson_interval,
                 original_failure_count=original_failure_count,
                 original_attempt_count=original_attempt_count,
                 original_failure_rate=original_failure_rate,
@@ -182,6 +247,10 @@ class RequestMinimizer:
             failure_count, attempt_count, failure_rate = (
                 self._failure_statistics(candidate_report)
             )
+            wilson_interval = self._wilson_interval(
+                candidate_report,
+                workload,
+            )
 
             accepted = self._meets_failure_policy(
                 candidate_report,
@@ -203,6 +272,7 @@ class RequestMinimizer:
                     failure_count=failure_count,
                     attempt_count=attempt_count,
                     failure_rate=failure_rate,
+                    wilson_interval=wilson_interval,
                     accepted=accepted,
                 )
             )
@@ -291,6 +361,10 @@ class RequestMinimizer:
             final_attempt_count,
             final_failure_rate,
         ) = self._failure_statistics(current_report)
+        final_wilson_interval = self._wilson_interval(
+            current_report,
+            workload,
+        )
 
         return MinimizationReport(
             workload_id=workload.workload_id,
@@ -299,6 +373,12 @@ class RequestMinimizer:
             final_outcome=current_report.outcome,
             minimum_failure_count=policy.minimum_failure_count,
             minimum_failure_rate=policy.minimum_failure_rate,
+            wilson_confidence_level=policy.wilson_confidence_level,
+            minimum_wilson_lower_bound=(
+                policy.minimum_wilson_lower_bound
+            ),
+            original_wilson_interval=original_wilson_interval,
+            final_wilson_interval=final_wilson_interval,
             original_failure_count=original_failure_count,
             original_attempt_count=original_attempt_count,
             original_failure_rate=original_failure_rate,
@@ -349,7 +429,7 @@ class RequestMinimizer:
 
         for index in range(count):
             size = base_size + (1 if index < remainder else 0)
-            chunks.append(requests[start : start + size])
+            chunks.append(requests[start: start + size])
             start += size
 
         return chunks

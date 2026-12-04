@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from reproforge.core.loader import load_workload
 from reproforge.core.models import WorkloadSpec
 from reproforge.core.oracle import ReplayOutcome
+from reproforge.core.statistics import wilson_score_interval
 from reproforge.minimizers import RequestMinimizer
 
 FIXTURE_PATH = (
@@ -89,6 +90,25 @@ def test_minimizer_removes_unnecessary_control_request():
     assert report.minimized_request_count == 2
     assert report.is_1_minimal is True
     assert report.replay_count > 1
+    assert report.original_wilson_interval == wilson_score_interval(
+        report.original_failure_count,
+        report.original_attempt_count,
+        report.wilson_confidence_level,
+    )
+    assert report.final_wilson_interval == wilson_score_interval(
+        report.final_failure_count,
+        report.final_attempt_count,
+        report.wilson_confidence_level,
+    )
+    assert all(
+        step.wilson_interval
+        == wilson_score_interval(
+            step.failure_count,
+            step.attempt_count,
+            report.wilson_confidence_level,
+        )
+        for step in report.steps
+    )
 
 
 def test_minimizer_preserves_request_order():
@@ -153,6 +173,19 @@ def test_minimizer_does_not_reduce_workload_without_original_failure():
     assert report.minimized_request_ids == report.original_request_ids
     assert report.steps == []
     assert report.replay_count == 1
+    assert report.final_wilson_interval == report.original_wilson_interval
+
+
+def test_minimizer_records_wilson_interval_when_policy_rejects_original():
+    workload = load_sample_workload()
+    workload.minimization.minimum_wilson_lower_bound = 0.6
+
+    report = RequestMinimizer().minimize(workload)
+
+    assert report.status == "not_reproduced"
+    assert report.minimum_wilson_lower_bound == 0.6
+    assert report.original_wilson_interval.lower_bound < 0.6
+    assert report.final_wilson_interval == report.original_wilson_interval
 
 
 def test_minimizer_rejects_unstable_candidate():
@@ -340,6 +373,8 @@ def test_real_minimizer_accepts_candidate_at_exact_failure_threshold():
     payload["execution"]["repeat_count"] = 5
     payload["minimization"]["minimum_failure_count"] = 4
     payload["minimization"]["minimum_failure_rate"] = 0.8
+    payload["minimization"]["wilson_confidence_level"] = 0.95
+    payload["minimization"]["minimum_wilson_lower_bound"] = 0.35
 
     payload["requests"].insert(
         1,
@@ -367,6 +402,15 @@ def test_real_minimizer_accepts_candidate_at_exact_failure_threshold():
     assert boundary_candidates
     assert any(step.accepted for step in boundary_candidates)
 
+    assert any(
+        step.accepted
+        and step.wilson_interval.lower_bound >= 0.35
+        for step in boundary_candidates
+    )
+
+    assert report.final_wilson_interval.lower_bound >= 0.35
+    assert report.final_wilson_interval.upper_bound <= 1.0
+
     assert report.minimized_request_ids == [
         "request-arm",
         "request-trigger",
@@ -377,3 +421,42 @@ def test_real_minimizer_accepts_candidate_at_exact_failure_threshold():
     assert report.final_failure_rate == 0.8
     assert report.final_outcome is ReplayOutcome.FAIL
     assert report.is_1_minimal is True
+
+
+def test_minimizer_rejects_candidate_below_wilson_lower_bound():
+    workload = load_sample_workload()
+    workload.execution.repeat_count = 5
+
+    # The candidate's 3/5 result meets both existing policy thresholds.
+    workload.minimization.minimum_failure_count = 3
+    workload.minimization.minimum_failure_rate = 0.6
+
+    # But its 95% Wilson lower bound does not meet 0.35.
+    workload.minimization.wilson_confidence_level = 0.95
+    workload.minimization.minimum_wilson_lower_bound = 0.35
+
+    runner = FrequencyReplayRunner(
+        stable_failure_count=5,
+        unstable_failure_count=3,
+    )
+
+    report = RequestMinimizer(runner).minimize(workload)
+
+    rejected_candidates = [
+        step for step in report.steps
+        if step.failure_count == 3
+        and step.attempt_count == 5
+    ]
+
+    assert rejected_candidates
+
+    for step in rejected_candidates:
+        assert step.failure_rate == 0.6
+        assert step.wilson_interval.confidence_level == 0.95
+        assert step.wilson_interval.lower_bound < 0.35
+        assert step.accepted is False
+
+    assert report.original_wilson_interval.lower_bound >= 0.35
+    assert report.final_wilson_interval.lower_bound >= 0.35
+    assert report.final_failure_count == 5
+    assert report.final_failure_rate == 1.0

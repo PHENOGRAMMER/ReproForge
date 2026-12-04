@@ -86,6 +86,18 @@ class MinimizationSpec(WorkloadModel):
         le=1.0,
     )
 
+    wilson_confidence_level: float = Field(
+        default=0.95,
+        gt=0.0,
+        lt=1.0,
+    )
+
+    minimum_wilson_lower_bound: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+    )
+
     @model_validator(mode="after")
     def validate_reduction_rules(self) -> "MinimizationSpec":
         if self.enabled and "requests" not in self.reduction_units:
@@ -97,6 +109,7 @@ class MinimizationSpec(WorkloadModel):
             raise ValueError("v1 requires preserve_order=true")
 
         return self
+
 
 class WorkloadSpec(WorkloadModel):
     """Complete, validated ReproForge workload specification."""
