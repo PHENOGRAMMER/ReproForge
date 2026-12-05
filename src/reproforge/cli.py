@@ -9,6 +9,10 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from reproforge.artifacts.capsule import create_capsule, verify_capsule
+from reproforge.core.adaptive_replay import (
+    AdaptiveReplayEngine,
+    AdaptiveReplayPolicy,
+)
 from reproforge.core.analytics import analyze_experiment
 from reproforge.core.comparison import (
     compare_analysis_reports,
@@ -18,6 +22,9 @@ from reproforge.core.loader import WorkloadFileError, load_workload
 from reproforge.core.oracle import ReplayOutcome
 from reproforge.core.replay import ReplayEngine, ReplayReport
 from reproforge.minimizers import RequestMinimizer
+from reproforge.minimizers.adaptive_request_minimizer import (
+    AdaptiveRequestMinimizer,
+)
 
 
 def _exit_code(outcome: ReplayOutcome) -> int:
@@ -87,6 +94,7 @@ def run_analyze(
 
     print(serialized)
     return _exit_code(replay.outcome)
+
 
 def run_reanalyze(
     workload_path: Path,
@@ -221,6 +229,7 @@ def run_reanalyze(
     print(serialized)
     return _exit_code(replay.outcome)
 
+
 def run_compare(
     report_a_path: Path,
     report_b_path: Path,
@@ -247,6 +256,149 @@ def run_compare(
             return 2
 
     print(serialized)
+    return 0
+
+
+def run_adaptive_minimize(
+    workload_path: Path,
+    output_path: Path | None = None,
+    capsule_path: Path | None = None,
+    target_failure_rate: float = 0.5,
+    confidence_level: float = 0.95,
+    minimum_attempts: int = 5,
+    maximum_attempts: int = 50,
+    minimum_failure_count: int = 1,
+    prior_alpha: float = 0.5,
+    prior_beta: float = 0.5,
+) -> int:
+    """Run adaptive minimization with independent final verification."""
+
+    try:
+        workload = load_workload(workload_path)
+    except (WorkloadFileError, ValidationError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        policy = AdaptiveReplayPolicy(
+            target_failure_rate=target_failure_rate,
+            confidence_level=confidence_level,
+            minimum_attempts=minimum_attempts,
+            maximum_attempts=maximum_attempts,
+            minimum_failure_count=minimum_failure_count,
+            prior_alpha=prior_alpha,
+            prior_beta=prior_beta,
+        )
+
+        minimizer = AdaptiveRequestMinimizer()
+        report = minimizer.minimize(workload, policy)
+
+    except (ValueError, ValidationError) as exc:
+        print(
+            f"Adaptive minimization error: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+
+    if report.status != "completed":
+        result = report.model_dump(
+            mode="json",
+            exclude={"minimized_workload"},
+        )
+        print(json.dumps(result, indent=2))
+        return 2
+
+    # The next unused candidate index is reserved for independent
+    # final verification and gets its own alpha allocation.
+    try:
+        verification = AdaptiveReplayEngine().replay(
+            report.minimized_workload,
+            candidate_index=report.next_candidate_index,
+            policy=report.policy,
+        )
+    except (ValueError, ValidationError) as exc:
+        print(
+            f"Adaptive verification error: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+
+    report.final_verification = verification
+
+    if verification.decision != "accepted":
+        result = report.model_dump(
+            mode="json",
+            exclude={"minimized_workload"},
+        )
+
+        result["verification_error"] = (
+            "Independent adaptive verification was not accepted. "
+            f"Decision: {verification.decision}. "
+            f"{verification.reason} No verified artifact was exported."
+        )
+
+        print(json.dumps(result, indent=2))
+        return 2
+
+    # An accepted decision requires at least one observed failure
+    # and no inconclusive attempt.
+    final_replay = ReplayReport(
+        workload_id=workload.workload_id,
+        outcome=ReplayOutcome.FAIL,
+        attempts=verification.attempts,
+    )
+
+    try:
+        if output_path is not None:
+            output_path.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+
+            output_path.write_text(
+                json.dumps(
+                    report.minimized_workload.model_dump(
+                        mode="json"
+                    ),
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+        if capsule_path is not None:
+            create_capsule(
+                output_path=capsule_path,
+                original_workload=workload,
+                minimization_report=report,
+                final_replay_report=final_replay,
+            )
+
+    except (OSError, ValueError) as exc:
+        print(
+            f"Adaptive artifact export error: {exc}",
+            file=sys.stderr,
+        )
+        return 2
+
+    result = report.model_dump(
+        mode="json",
+        exclude={"minimized_workload"},
+    )
+
+    result["final_verification_replay_report"] = (
+        final_replay.model_dump(mode="json")
+    )
+
+    result["output_path"] = (
+        str(output_path) if output_path else None
+    )
+
+    result["capsule_path"] = (
+        str(capsule_path) if capsule_path else None
+    )
+
+    print(json.dumps(result, indent=2))
     return 0
 
 
@@ -399,6 +551,53 @@ def main(argv: Sequence[str] | None = None) -> int:
         type=Path,
         help="Optional path for a portable reproduction ZIP capsule.",
     )
+    minimize_parser.add_argument(
+        "--adaptive",
+        action="store_true",
+        help="Use confidence-sequence-based adaptive minimization.",
+    )
+    minimize_parser.add_argument(
+        "--target-failure-rate",
+        type=float,
+        default=0.5,
+        help="Minimum target failure probability for adaptive acceptance.",
+    )
+    minimize_parser.add_argument(
+        "--confidence-level",
+        type=float,
+        default=0.95,
+        help="Experiment-wide confidence level for alpha allocation.",
+    )
+    minimize_parser.add_argument(
+        "--minimum-attempts",
+        type=int,
+        default=5,
+        help="Minimum adaptive replay attempts per candidate.",
+    )
+    minimize_parser.add_argument(
+        "--maximum-attempts",
+        type=int,
+        default=50,
+        help="Maximum adaptive replay attempts per candidate.",
+    )
+    minimize_parser.add_argument(
+        "--minimum-failure-count",
+        type=int,
+        default=1,
+        help="Minimum observed failures required for acceptance.",
+    )
+    minimize_parser.add_argument(
+        "--prior-alpha",
+        type=float,
+        default=0.5,
+        help="Beta-binomial prior alpha parameter.",
+    )
+    minimize_parser.add_argument(
+        "--prior-beta",
+        type=float,
+        default=0.5,
+        help="Beta-binomial prior beta parameter.",
+    )
 
     verify_parser = subparsers.add_parser(
         "verify-capsule",
@@ -434,6 +633,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
 
     if args.command == "minimize":
+        if args.adaptive:
+            return run_adaptive_minimize(
+                workload_path=args.workload_path,
+                output_path=args.output,
+                capsule_path=args.capsule,
+                target_failure_rate=args.target_failure_rate,
+                confidence_level=args.confidence_level,
+                minimum_attempts=args.minimum_attempts,
+                maximum_attempts=args.maximum_attempts,
+                minimum_failure_count=args.minimum_failure_count,
+                prior_alpha=args.prior_alpha,
+                prior_beta=args.prior_beta,
+            )
+
         return run_minimize(
             args.workload_path,
             args.output,

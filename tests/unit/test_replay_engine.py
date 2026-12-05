@@ -148,3 +148,39 @@ def test_replay_follows_intermittent_failure_schedule() -> None:
 
     # The aggregate outcome remains FAIL because three attempts failed.
     assert report.outcome is ReplayOutcome.FAIL
+
+
+def test_single_attempt_replay_preserves_attempt_number():
+    workload = load_workload()
+    payload = workload.model_dump(mode="python")
+
+    payload["target"]["config"]["intermittent_failure_schedule"] = [
+        True,
+        False,
+        True,
+        False,
+        True,
+    ]
+
+    payload["execution"]["repeat_count"] = 5
+
+    scheduled_workload = WorkloadSpec.model_validate(payload)
+
+    engine = ReplayEngine()
+
+    attempts = [
+        engine.replay_attempt(scheduled_workload, attempt_number)
+        for attempt_number in range(1, 6)
+    ]
+
+    assert [attempt.attempt for attempt in attempts] == [
+        1, 2, 3, 4, 5
+    ]
+
+    assert [attempt.outcome for attempt in attempts] == [
+        ReplayOutcome.FAIL,
+        ReplayOutcome.PASS,
+        ReplayOutcome.FAIL,
+        ReplayOutcome.PASS,
+        ReplayOutcome.FAIL,
+    ]

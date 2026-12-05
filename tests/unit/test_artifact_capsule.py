@@ -5,11 +5,22 @@ from zipfile import ZipFile
 
 import pytest
 
-from reproforge.artifacts.capsule import create_capsule
+from reproforge.artifacts.capsule import (
+    create_capsule,
+    verify_capsule,
+)
+from reproforge.core.adaptive_replay import (
+    AdaptiveReplayEngine,
+    AdaptiveReplayPolicy,
+)
 from reproforge.core.loader import load_workload
 from reproforge.core.models import WorkloadSpec
-from reproforge.core.replay import ReplayEngine
+from reproforge.core.oracle import ReplayOutcome
+from reproforge.core.replay import ReplayEngine, ReplayReport
 from reproforge.minimizers import RequestMinimizer
+from reproforge.minimizers.adaptive_request_minimizer import (
+    AdaptiveRequestMinimizer,
+)
 
 FIXTURE_PATH = (
     Path(__file__).resolve().parents[1]
@@ -101,3 +112,61 @@ def test_capsule_rejects_non_reproducing_final_workload(tmp_path):
             minimization_report,
             non_failing_replay,
         )
+
+
+def test_adaptive_capsule_requires_independent_verification(tmp_path):
+    workload = load_workload(FIXTURE_PATH)
+    minimization_report = AdaptiveRequestMinimizer().minimize(
+        workload,
+        AdaptiveReplayPolicy(
+            target_failure_rate=0.05,
+            minimum_attempts=3,
+            maximum_attempts=100,
+        ),
+    )
+    final_replay = ReplayEngine().replay(
+        minimization_report.minimized_workload
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="requires independent final verification",
+    ):
+        create_capsule(
+            tmp_path / "unverified-adaptive-capsule.zip",
+            workload,
+            minimization_report,
+            final_replay,
+        )
+
+
+def test_adaptive_capsule_contains_accepted_verification(tmp_path):
+    workload = load_workload(FIXTURE_PATH)
+    minimization_report = AdaptiveRequestMinimizer().minimize(
+        workload,
+        AdaptiveReplayPolicy(
+            target_failure_rate=0.05,
+            minimum_attempts=3,
+            maximum_attempts=100,
+        ),
+    )
+    verification = AdaptiveReplayEngine().replay(
+        minimization_report.minimized_workload,
+        candidate_index=minimization_report.next_candidate_index,
+        policy=minimization_report.policy,
+    )
+    minimization_report.final_verification = verification
+    final_replay = ReplayReport(
+        workload_id=verification.workload_id,
+        outcome=ReplayOutcome.FAIL,
+        attempts=verification.attempts,
+    )
+
+    capsule_path = create_capsule(
+        tmp_path / "adaptive-capsule.zip",
+        workload,
+        minimization_report,
+        final_replay,
+    )
+
+    assert verify_capsule(capsule_path).valid is True

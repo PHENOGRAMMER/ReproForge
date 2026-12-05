@@ -63,8 +63,11 @@ class ReplayEngine:
         """Execute the workload repeat_count times with fresh adapter state."""
 
         attempts = [
-            self._replay_once(workload, attempt_number)
-            for attempt_number in range(1, workload.execution.repeat_count + 1)
+            self.replay_attempt(workload, attempt_number)
+            for attempt_number in range(
+                1,
+                workload.execution.repeat_count + 1,
+            )
         ]
 
         if any(item.outcome == ReplayOutcome.FAIL for item in attempts):
@@ -98,6 +101,28 @@ class ReplayEngine:
             f"Unsupported adapter {workload.target.adapter!r}. "
             "Supported adapters: synthetic, openai_compatible."
         )
+
+    def replay_attempt(
+        self,
+        workload: WorkloadSpec,
+        attempt_number: int,
+    ) -> ReplayAttempt:
+        """Execute exactly one replay using the supplied one-based attempt number.
+
+        The caller is responsible for incrementing the attempt number
+        throughout an adaptive replay sequence.
+        """
+
+        if (
+            isinstance(attempt_number, bool)
+            or not isinstance(attempt_number, int)
+            or attempt_number < 1
+        ):
+            raise ValueError(
+                "attempt_number must be a positive integer."
+            )
+
+        return self._replay_once(workload, attempt_number)
 
     def _replay_once(
         self,

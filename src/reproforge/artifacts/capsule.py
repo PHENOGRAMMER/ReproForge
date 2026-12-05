@@ -5,14 +5,26 @@ import re
 from datetime import UTC, datetime
 from hashlib import sha256
 from importlib.metadata import PackageNotFoundError, version
+from math import isclose
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from pydantic import BaseModel, Field, ValidationError
 
+from reproforge.core.adaptive_replay import (
+    AdaptiveReplayPolicy,
+    AdaptiveReplayReport,
+    allocate_candidate_alpha,
+)
 from reproforge.core.models import WorkloadSpec
 from reproforge.core.oracle import ReplayOutcome
 from reproforge.core.replay import ReplayReport
+from reproforge.core.statistics import (
+    beta_binomial_mixture_confidence_sequence,
+)
+from reproforge.minimizers.adaptive_request_minimizer import (
+    AdaptiveMinimizationReport,
+)
 from reproforge.minimizers.request_minimizer import MinimizationReport
 
 _CONTENT_FILES = {
@@ -46,10 +58,323 @@ def _tool_version() -> str:
         return "unknown"
 
 
+def _validate_adaptive_replay_evidence(
+    report: AdaptiveReplayReport,
+    expected_workload_id: str,
+    expected_candidate_index: int,
+    expected_policy: AdaptiveReplayPolicy,
+) -> None:
+    """Validate adaptive replay statistics and confidence evidence."""
+
+    if report.workload_id != expected_workload_id:
+        raise ValueError(
+            "Adaptive replay belongs to another workload."
+        )
+
+    if report.candidate_index != expected_candidate_index:
+        raise ValueError(
+            "Adaptive replay candidate index is inconsistent."
+        )
+
+    if report.policy != expected_policy:
+        raise ValueError(
+            "Adaptive replay policy does not match minimization policy."
+        )
+
+    expected_alpha = allocate_candidate_alpha(
+        expected_policy.confidence_level,
+        expected_candidate_index,
+    )
+
+    if not isclose(
+        report.candidate_alpha,
+        expected_alpha,
+        rel_tol=1e-9,
+        abs_tol=1e-12,
+    ):
+        raise ValueError(
+            "Adaptive candidate alpha allocation is inconsistent."
+        )
+
+    expected_candidate_confidence = 1.0 - expected_alpha
+
+    if not isclose(
+        report.candidate_confidence_level,
+        expected_candidate_confidence,
+        rel_tol=1e-9,
+        abs_tol=1e-12,
+    ):
+        raise ValueError(
+            "Adaptive candidate confidence level is inconsistent."
+        )
+
+    if (
+        report.experiment_confidence_level
+        != expected_policy.confidence_level
+    ):
+        raise ValueError(
+            "Adaptive experiment confidence level is inconsistent."
+        )
+
+    attempts = report.attempts
+
+    if report.replay_count != len(attempts):
+        raise ValueError(
+            "Adaptive replay count does not match its attempts."
+        )
+
+    expected_attempt_numbers = list(range(1, len(attempts) + 1))
+
+    if [attempt.attempt for attempt in attempts] != expected_attempt_numbers:
+        raise ValueError(
+            "Adaptive replay attempt numbering is inconsistent."
+        )
+
+    failure_count = sum(
+        attempt.outcome is ReplayOutcome.FAIL
+        for attempt in attempts
+    )
+
+    inconclusive_count = sum(
+        attempt.outcome is ReplayOutcome.INCONCLUSIVE
+        for attempt in attempts
+    )
+
+    observation_count = len(attempts) - inconclusive_count
+
+    if report.failure_count != failure_count:
+        raise ValueError(
+            "Adaptive failure count does not match its attempts."
+        )
+
+    if report.inconclusive_count != inconclusive_count:
+        raise ValueError(
+            "Adaptive inconclusive count does not match its attempts."
+        )
+
+    if report.observation_count != observation_count:
+        raise ValueError(
+            "Adaptive observation count does not match its attempts."
+        )
+
+    expected_rate = (
+        failure_count / observation_count
+        if observation_count > 0
+        else None
+    )
+
+    if expected_rate is None:
+        if report.observed_failure_rate is not None:
+            raise ValueError(
+                "Adaptive failure rate should be null without observations."
+            )
+    elif (
+        report.observed_failure_rate is None
+        or not isclose(
+            report.observed_failure_rate,
+            expected_rate,
+            rel_tol=1e-9,
+            abs_tol=1e-12,
+        )
+    ):
+        raise ValueError(
+            "Adaptive observed failure rate is inconsistent."
+        )
+
+    sequence = report.confidence_sequence
+
+    if (
+        sequence.failure_count != failure_count
+        or sequence.observation_count != observation_count
+        or sequence.confidence_level
+        != report.candidate_confidence_level
+        or sequence.prior_alpha != expected_policy.prior_alpha
+        or sequence.prior_beta != expected_policy.prior_beta
+    ):
+        raise ValueError(
+            "Adaptive confidence-sequence parameters are inconsistent."
+        )
+
+    expected_sequence = beta_binomial_mixture_confidence_sequence(
+        failure_count=failure_count,
+        attempt_count=observation_count,
+        confidence_level=report.candidate_confidence_level,
+        prior_alpha=expected_policy.prior_alpha,
+        prior_beta=expected_policy.prior_beta,
+    )
+
+    if not (
+        isclose(
+            sequence.lower_bound,
+            expected_sequence.lower_bound,
+            rel_tol=1e-9,
+            abs_tol=1e-10,
+        )
+        and isclose(
+            sequence.upper_bound,
+            expected_sequence.upper_bound,
+            rel_tol=1e-9,
+            abs_tol=1e-10,
+        )
+    ):
+        raise ValueError(
+            "Adaptive confidence-sequence bounds failed recalculation."
+        )
+
+    if report.decision == "accepted":
+        if (
+            observation_count < expected_policy.minimum_attempts
+            or failure_count < expected_policy.minimum_failure_count
+            or sequence.lower_bound < expected_policy.target_failure_rate
+        ):
+            raise ValueError(
+                "Adaptive accepted decision does not satisfy its policy."
+            )
+
+    elif report.decision == "rejected":
+        if (
+            observation_count < expected_policy.minimum_attempts
+            or sequence.upper_bound >= expected_policy.target_failure_rate
+        ):
+            raise ValueError(
+                "Adaptive rejected decision is inconsistent with its evidence."
+            )
+
+    elif report.decision == "inconclusive":
+        if (
+            inconclusive_count == 0
+            or not attempts
+            or attempts[-1].outcome is not ReplayOutcome.INCONCLUSIVE
+        ):
+            raise ValueError(
+                "Adaptive inconclusive decision has no matching attempt."
+            )
+
+    elif report.decision == "unresolved":
+        if (
+            report.replay_count != expected_policy.maximum_attempts
+            or inconclusive_count > 0
+            or observation_count < expected_policy.minimum_attempts
+        ):
+            raise ValueError(
+                "Adaptive unresolved decision is inconsistent with its budget."
+            )
+
+
+def _validate_adaptive_minimization_evidence(
+    report: AdaptiveMinimizationReport,
+) -> None:
+    """Validate all candidate-level adaptive minimization evidence."""
+
+    if report.status != "completed":
+        raise ValueError(
+            "Adaptive minimization is not complete."
+        )
+
+    policy = report.policy
+
+    _validate_adaptive_replay_evidence(
+        report.original_adaptive_report,
+        report.workload_id,
+        1,
+        policy,
+    )
+
+    if report.original_adaptive_report.decision != "accepted":
+        raise ValueError(
+            "The original workload was not adaptively accepted."
+        )
+
+    expected_candidate_count = len(report.steps) + 1
+
+    if report.candidate_evaluation_count != expected_candidate_count:
+        raise ValueError(
+            "Adaptive candidate evaluation count is inconsistent."
+        )
+
+    if (
+        report.next_candidate_index
+        != report.candidate_evaluation_count + 1
+    ):
+        raise ValueError(
+            "The next adaptive candidate index is inconsistent."
+        )
+
+    expected_indexes = list(
+        range(2, report.next_candidate_index)
+    )
+
+    actual_indexes = [
+        step.candidate_index
+        for step in report.steps
+    ]
+
+    if actual_indexes != expected_indexes:
+        raise ValueError(
+            "Adaptive candidate indexes are missing, duplicated or unordered."
+        )
+
+    expected_replay_count = (
+        report.original_adaptive_report.replay_count
+        + sum(
+            step.adaptive_report.replay_count
+            for step in report.steps
+        )
+    )
+
+    if report.replay_count != expected_replay_count:
+        raise ValueError(
+            "Adaptive total replay count is inconsistent."
+        )
+
+    last_accepted_report = report.original_adaptive_report
+
+    for step in report.steps:
+        if step.adaptive_report.candidate_index != step.candidate_index:
+            raise ValueError(
+                "Adaptive step candidate index does not match its report."
+            )
+
+        _validate_adaptive_replay_evidence(
+            step.adaptive_report,
+            report.workload_id,
+            step.candidate_index,
+            policy,
+        )
+
+        expected_accepted = (
+            step.adaptive_report.decision == "accepted"
+        )
+
+        if step.accepted != expected_accepted:
+            raise ValueError(
+                "Adaptive step acceptance does not match its decision."
+            )
+
+        if step.accepted:
+            last_accepted_report = step.adaptive_report
+
+    if report.final_adaptive_report != last_accepted_report:
+        raise ValueError(
+            "The final adaptive report does not match the last "
+            "accepted candidate."
+        )
+
+    if report.final_adaptive_report.decision != "accepted":
+        raise ValueError(
+            "The final minimized candidate was not adaptively accepted."
+        )
+
+    if report.final_outcome is not ReplayOutcome.FAIL:
+        raise ValueError(
+            "The final adaptive minimization outcome is inconsistent."
+        )
+
+
 def create_capsule(
     output_path: Path,
     original_workload: WorkloadSpec,
-    minimization_report: MinimizationReport,
+    minimization_report: MinimizationReport | AdaptiveMinimizationReport,
     final_replay_report: ReplayReport,
 ) -> Path:
     """Create a portable capsule after verifying failure reproduction."""
@@ -65,11 +390,70 @@ def create_capsule(
             "before a capsule can be created."
         )
 
+    adaptive_attempts: list[dict[str, object]] | None = None
+    if isinstance(
+        minimization_report,
+        AdaptiveMinimizationReport,
+    ):
+        adaptive_verification = minimization_report.final_verification
+        if adaptive_verification is None:
+            raise ValueError(
+                "Adaptive capsule creation requires independent "
+                "final verification evidence."
+            )
+
+        if adaptive_verification.policy != minimization_report.policy:
+            raise ValueError(
+                "Adaptive final verification used a different policy."
+            )
+
+        _validate_adaptive_minimization_evidence(
+            minimization_report
+        )
+
+        _validate_adaptive_replay_evidence(
+            adaptive_verification,
+            minimization_report.workload_id,
+            minimization_report.next_candidate_index,
+            minimization_report.policy,
+        )
+
+        if adaptive_verification.decision != "accepted":
+            raise ValueError(
+                "Adaptive final verification must be accepted "
+                "before a capsule can be created."
+            )
+        if (
+            adaptive_verification.candidate_index
+            != minimization_report.next_candidate_index
+        ):
+            raise ValueError(
+                "Adaptive final verification used an unexpected "
+                "candidate index."
+            )
+        if adaptive_verification.workload_id != minimization_report.workload_id:
+            raise ValueError(
+                "Adaptive final verification belongs to another workload."
+            )
+        adaptive_attempts = [
+            attempt.model_dump(mode="json")
+            for attempt in adaptive_verification.attempts
+        ]
+        if adaptive_attempts != [
+            attempt.model_dump(mode="json")
+            for attempt in final_replay_report.attempts
+        ]:
+            raise ValueError(
+                "Adaptive verification attempts do not match "
+                "the final replay evidence."
+            )
+
     if final_replay_report.workload_id != minimization_report.workload_id:
         raise ValueError("The final replay belongs to a different workload.")
 
     if original_workload.workload_id != minimization_report.workload_id:
-        raise ValueError("The original workload does not match the minimisation.")
+        raise ValueError(
+            "The original workload does not match the minimisation.")
 
     if (
         [
@@ -78,7 +462,8 @@ def create_capsule(
         ]
         != minimization_report.minimized_request_ids
     ):
-        raise ValueError("The minimisation report does not match its workload.")
+        raise ValueError(
+            "The minimisation report does not match its workload.")
 
     files = {
         "original_workload.json": _json_bytes(
@@ -170,7 +555,8 @@ def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
 
             for entry in entries:
                 if entry.flag_bits & 0x1:
-                    raise ValueError("Encrypted capsule entries are not supported.")
+                    raise ValueError(
+                        "Encrypted capsule entries are not supported.")
 
                 if entry.file_size > _MAX_ENTRY_SIZE:
                     raise ValueError(
@@ -180,7 +566,8 @@ def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
                 total_size += entry.file_size
 
             if total_size > _MAX_TOTAL_SIZE:
-                raise ValueError("The capsule exceeds the total uncompressed size limit.")
+                raise ValueError(
+                    "The capsule exceeds the total uncompressed size limit.")
 
             manifest = json.loads(archive.read("manifest.json"))
 
@@ -199,7 +586,8 @@ def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
                 raise ValueError("The manifest files field is invalid.")
 
             if set(manifest_files) != _CONTENT_FILES:
-                raise ValueError("The manifest does not describe the expected files.")
+                raise ValueError(
+                    "The manifest does not describe the expected files.")
 
             contents: dict[str, bytes] = {}
 
@@ -223,7 +611,8 @@ def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
                     or isinstance(expected_size, bool)
                     or expected_size < 0
                 ):
-                    raise ValueError(f"Invalid file size in manifest for {name}.")
+                    raise ValueError(
+                        f"Invalid file size in manifest for {name}.")
 
                 content = archive.read(name)
 
@@ -259,29 +648,100 @@ def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
             == replay.workload_id
             == workload_id
         ):
-            raise ValueError("Workload IDs are inconsistent across capsule files.")
+            raise ValueError(
+                "Workload IDs are inconsistent across capsule files.")
 
         if minimization.get("status") != "completed":
             raise ValueError("The minimisation report is not complete.")
 
         if minimization.get("workload_id") != workload_id:
-            raise ValueError("The minimisation report belongs to another workload.")
+            raise ValueError(
+                "The minimisation report belongs to another workload.")
 
         minimized_ids = [request.id for request in minimized.requests]
 
         if minimization.get("minimized_request_ids") != minimized_ids:
-            raise ValueError("The minimized workload does not match its report.")
+            raise ValueError(
+                "The minimized workload does not match its report.")
+
+        if "original_adaptive_report" in minimization:
+            adaptive_minimization = (
+                AdaptiveMinimizationReport.model_validate(
+                    {
+                        **minimization,
+                        "minimized_workload": minimized.model_dump(
+                            mode="python"
+                        ),
+                    }
+                )
+            )
+            _validate_adaptive_minimization_evidence(
+                adaptive_minimization
+            )
+
+            adaptive_verification = (
+                adaptive_minimization.final_verification
+            )
+            if adaptive_verification is None:
+                raise ValueError(
+                    "Adaptive capsule is missing independent final verification."
+                )
+            _validate_adaptive_replay_evidence(
+                adaptive_verification,
+                workload_id,
+                adaptive_minimization.next_candidate_index,
+                adaptive_minimization.policy,
+            )
+            if adaptive_verification.decision != "accepted":
+                raise ValueError(
+                    "Adaptive final verification was not accepted."
+                )
+            serialized_adaptive_attempts = [
+                attempt.model_dump(mode="json")
+                for attempt in adaptive_verification.attempts
+            ]
+            serialized_replay_attempts = [
+                attempt.model_dump(mode="json")
+                for attempt in replay.attempts
+            ]
+            if serialized_adaptive_attempts != serialized_replay_attempts:
+                raise ValueError(
+                    "Adaptive verification attempts do not match "
+                    "the final replay evidence."
+                )
+            expected_replay_outcome = (
+                ReplayOutcome.FAIL
+                if any(
+                    attempt.outcome is ReplayOutcome.FAIL
+                    for attempt in replay.attempts
+                )
+                else (
+                    ReplayOutcome.INCONCLUSIVE
+                    if any(
+                        attempt.outcome is ReplayOutcome.INCONCLUSIVE
+                        for attempt in replay.attempts
+                    )
+                    else ReplayOutcome.PASS
+                )
+            )
+            if replay.outcome is not expected_replay_outcome:
+                raise ValueError(
+                    "Final replay outcome is inconsistent with its attempts."
+                )
 
         original_ids = [request.id for request in original.requests]
 
         if minimization.get("original_request_ids") != original_ids:
-            raise ValueError("The original workload does not match its report.")
+            raise ValueError(
+                "The original workload does not match its report.")
 
         if minimization.get("final_outcome") != ReplayOutcome.FAIL.value:
-            raise ValueError("The minimisation report does not record a reproduced failure.")
+            raise ValueError(
+                "The minimisation report does not record a reproduced failure.")
 
         if replay.outcome is not ReplayOutcome.FAIL:
-            raise ValueError("The final replay evidence does not show the expected failure.")
+            raise ValueError(
+                "The final replay evidence does not show the expected failure.")
 
         return CapsuleVerificationReport(
             valid=True,
