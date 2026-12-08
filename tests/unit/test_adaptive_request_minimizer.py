@@ -171,3 +171,48 @@ def test_adaptive_minimizer_does_not_reduce_unresolved_original():
 
     assert report.minimized_request_ids == report.original_request_ids
     assert report.is_1_minimal is False
+
+
+def test_adaptive_minimizer_marks_single_request_result_1_minimal():
+    workload = load_sample_workload()
+    payload = workload.model_dump(mode="python")
+    payload["requests"] = [
+        {
+            "id": "request-control",
+            "input": {"action": "infer", "prompt": "control"},
+            "parameters": {},
+        },
+        {
+            "id": "request-trigger",
+            "input": {"action": "infer", "prompt": "trigger"},
+            "parameters": {},
+        },
+    ]
+    payload["failure_oracle"] = {
+        "kind": "response_signature",
+        "request_id": "request-trigger",
+        "match": "contains",
+        "value": "synthetic response: trigger",
+    }
+    workload = WorkloadSpec.model_validate(payload)
+    policy = AdaptiveReplayPolicy(
+        target_failure_rate=0.50,
+        confidence_level=0.95,
+        minimum_attempts=5,
+        maximum_attempts=100,
+    )
+
+    report = AdaptiveRequestMinimizer().minimize(
+        workload,
+        policy,
+    )
+
+    assert report.status == "completed"
+    assert report.minimized_request_ids == ["request-trigger"]
+    assert report.minimized_request_count == 1
+    assert report.is_1_minimal is True
+    assert report.reason == (
+        "Adaptive minimization reached the minimum valid "
+        "workload size of one request. Removing that request "
+        "would produce an invalid empty workload."
+    )

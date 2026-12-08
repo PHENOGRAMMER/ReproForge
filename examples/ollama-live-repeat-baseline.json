@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "workload_id": "ollama-live-repeat-baseline-001",
+  "description": "Repeated live inference baseline against Ollama Qwen3 4B.",
+  "target": {
+    "adapter": "openai_compatible",
+    "config": {
+      "base_url": "http://localhost:11434/v1",
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "timeout_seconds": 120,
+      "runtime_metadata": {
+        "runtime_name": "Ollama"
+      }
+    }
+  },
+  "execution": {
+    "seed": 42,
+    "timeout_seconds": 150,
+    "repeat_count": 6
+  },
+  "requests": [
+    {
+      "id": "ollama-repeat-request-001",
+      "input": {
+        "prompt": "Reply with exactly this text and nothing else: REPROFORGE_OLLAMA_OK"
+      },
+      "parameters": {
+        "temperature": 0,
+        "max_tokens": 64
+      }
+    }
+  ],
+  "failure_oracle": {
+    "kind": "response_expectation",
+    "request_id": "ollama-repeat-request-001",
+    "match": "contains",
+    "value": "REPROFORGE_OLLAMA_OK"
+  },
+  "minimization": {
+    "enabled": false,
+    "reduction_units": ["requests"],
+    "preserve_order": true
+  }
+}

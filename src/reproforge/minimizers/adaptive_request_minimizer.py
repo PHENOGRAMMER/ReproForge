@@ -384,6 +384,13 @@ class AdaptiveRequestMinimizer:
                 granularity * 2,
             )
 
+        # A valid workload must contain at least one request.
+        # Reaching one request therefore establishes 1-minimality.
+        reached_minimum_valid_size = len(current) == 1
+
+        if reached_minimum_valid_size:
+            is_1_minimal = True
+
         minimized_workload = self._build_candidate(
             workload,
             current,
@@ -397,7 +404,13 @@ class AdaptiveRequestMinimizer:
             current_report
         )
 
-        if is_1_minimal:
+        if reached_minimum_valid_size:
+            reason = (
+                "Adaptive minimization reached the minimum valid "
+                "workload size of one request. Removing that request "
+                "would produce an invalid empty workload."
+            )
+        elif is_1_minimal:
             reason = (
                 "Adaptive minimization completed. Every tested "
                 "single-request removal was statistically rejected "
