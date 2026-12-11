@@ -106,6 +106,36 @@ def test_response_expectation_exact_mismatch_is_failure():
     assert "condition was violated" in report.attempts[0].reason
 
 
+def test_json_schema_expectation_accepts_valid_schema():
+    workload = make_response_workload(
+        {
+            "kind": "json_schema_expectation",
+            "request_id": "request-control",
+            "json_schema": {
+                "type": "object",
+                "properties": {"answer": {"type": "string"}},
+                "required": ["answer"],
+            },
+        }
+    )
+
+    assert workload.failure_oracle.kind == "json_schema_expectation"
+
+
+def test_json_schema_expectation_rejects_invalid_schema():
+    with pytest.raises(
+        ValidationError,
+        match="json_schema is not a valid JSON Schema",
+    ):
+        make_response_workload(
+            {
+                "kind": "json_schema_expectation",
+                "request_id": "request-control",
+                "json_schema": {"type": "not-a-json-schema-type"},
+            }
+        )
+
+
 def test_missing_response_content_is_inconclusive(monkeypatch):
     class MissingContentAdapter:
         def __init__(self, config=None, attempt_number=1):
@@ -182,6 +212,21 @@ def test_response_oracle_must_reference_existing_request():
         "request_id": "missing-request",
         "match": "contains",
         "value": "bad response",
+    }
+
+    with pytest.raises(
+        ValidationError,
+        match="response oracle request_id",
+    ):
+        WorkloadSpec.model_validate(payload)
+
+
+def test_json_schema_oracle_must_reference_existing_request():
+    payload = load_workload(FIXTURE_PATH).model_dump(mode="python")
+    payload["failure_oracle"] = {
+        "kind": "json_schema_expectation",
+        "request_id": "missing-request",
+        "json_schema": {"type": "object"},
     }
 
     with pytest.raises(

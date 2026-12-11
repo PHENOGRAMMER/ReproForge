@@ -12,6 +12,7 @@ from reproforge.core.adaptive_replay import (
     AdaptiveReplayReport,
 )
 from reproforge.core.models import (
+    JsonSchemaExpectationOracle,
     RequestSpec,
     ResponseExpectationOracle,
     ResponseSignatureOracle,
@@ -181,6 +182,7 @@ class AdaptiveRequestMinimizer:
             (
                 ResponseSignatureOracle,
                 ResponseExpectationOracle,
+                JsonSchemaExpectationOracle,
             ),
         ):
             protected_ids.add(oracle.request_id)

@@ -11,6 +11,7 @@ from reproforge.adapters.openai_compatible import OpenAICompatibleAdapter
 from reproforge.adapters.synthetic import SyntheticAdapter
 from reproforge.core.models import (
     ExceptionSignatureOracle,
+    JsonSchemaExpectationOracle,
     ResponseExpectationOracle,
     ResponseSignatureOracle,
     WorkloadSpec,
@@ -211,7 +212,11 @@ class ReplayEngine:
                 if (
                     isinstance(
                         oracle,
-                        (ResponseSignatureOracle, ResponseExpectationOracle),
+                        (
+                            ResponseSignatureOracle,
+                            ResponseExpectationOracle,
+                            JsonSchemaExpectationOracle,
+                        ),
                     )
                     and request.id == oracle.request_id
                 ):
@@ -245,7 +250,11 @@ class ReplayEngine:
 
         if isinstance(
             workload.failure_oracle,
-            (ResponseSignatureOracle, ResponseExpectationOracle),
+            (
+                ResponseSignatureOracle,
+                ResponseExpectationOracle,
+                JsonSchemaExpectationOracle,
+            ),
         ):
             return self._inconclusive_attempt(
                 attempt_number,

@@ -2,6 +2,8 @@
 
 from typing import Annotated, Any, Literal
 
+from jsonschema.exceptions import SchemaError
+from jsonschema.validators import validator_for
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -63,10 +65,32 @@ class ResponseExpectationOracle(WorkloadModel):
     value: str = Field(min_length=1)
 
 
+class JsonSchemaExpectationOracle(WorkloadModel):
+    """Require response content to be valid JSON matching a schema."""
+
+    kind: Literal["json_schema_expectation"]
+    request_id: str = Field(min_length=1, max_length=128)
+    json_schema: dict[str, Any]
+
+    @model_validator(mode="after")
+    def validate_json_schema(self) -> "JsonSchemaExpectationOracle":
+        validator_type = validator_for(self.json_schema)
+
+        try:
+            validator_type.check_schema(self.json_schema)
+        except SchemaError as exc:
+            raise ValueError(
+                f"json_schema is not a valid JSON Schema: {exc.message}"
+            ) from exc
+
+        return self
+
+
 FailureOracle = Annotated[
     ExceptionSignatureOracle
     | ResponseSignatureOracle
-    | ResponseExpectationOracle,
+    | ResponseExpectationOracle
+    | JsonSchemaExpectationOracle,
     Field(discriminator="kind"),
 ]
 
@@ -136,7 +160,11 @@ class WorkloadSpec(WorkloadModel):
 
         if isinstance(
             self.failure_oracle,
-            (ResponseSignatureOracle, ResponseExpectationOracle),
+            (
+                ResponseSignatureOracle,
+                ResponseExpectationOracle,
+                JsonSchemaExpectationOracle,
+            ),
         ):
             if self.failure_oracle.request_id not in request_ids:
                 raise ValueError(

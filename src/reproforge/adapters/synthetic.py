@@ -44,6 +44,19 @@ class SyntheticAdapter:
 
         self._intermittent_failure_schedule = schedule
 
+        response_overrides = (config or {}).get("response_overrides", {})
+        if not isinstance(response_overrides, dict) or any(
+            not isinstance(request_id, str)
+            or not request_id
+            or not isinstance(content, str)
+            for request_id, content in response_overrides.items()
+        ):
+            raise SyntheticAdapterError(
+                "response_overrides must map non-empty request IDs "
+                "to string content"
+            )
+        self._response_overrides = response_overrides
+
     def execute(self, request: RequestSpec) -> dict[str, Any]:
         """Execute a synthetic state transition or inference request."""
 
@@ -122,10 +135,14 @@ class SyntheticAdapter:
                     "armed synthetic failure triggered"
                 )
 
+        content = self._response_overrides.get(
+            request.id,
+            f"synthetic response: {prompt}",
+        )
         return {
             "request_id": request.id,
-            "output": f"synthetic response: {prompt}",
-            "content": f"synthetic response: {prompt}",
+            "output": content,
+            "content": content,
         }
 
     def close(self) -> None:

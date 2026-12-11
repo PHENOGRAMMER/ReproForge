@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "workload_id": "synthetic-json-schema-failure-001",
+  "description": "Controlled structured-output failure injection and JSON Schema validation.",
+  "target": {
+    "adapter": "synthetic",
+    "config": {
+      "response_overrides": {
+        "json-target-003": "{\"answer\":\"forty-two\"}"
+      }
+    }
+  },
+  "execution": {
+    "seed": 42,
+    "timeout_seconds": 15,
+    "repeat_count": 1
+  },
+  "requests": [
+    {
+      "id": "json-setup-001",
+      "input": {
+        "action": "initialize"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "json-setup-002",
+      "input": {
+        "action": "load"
+      },
+      "parameters": {}
+    },
+    {
+      "id": "json-target-003",
+      "input": {
+        "action": "infer",
+        "prompt": "Return an object containing an integer answer."
+      },
+      "parameters": {}
+    }
+  ],
+  "failure_oracle": {
+    "kind": "json_schema_expectation",
+    "request_id": "json-target-003",
+    "json_schema": {
+      "type": "object",
+      "properties": {
+        "answer": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "answer"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "minimization": {
+    "enabled": true,
+    "reduction_units": [
+      "requests"
+    ],
+    "preserve_order": true
+  }
+}

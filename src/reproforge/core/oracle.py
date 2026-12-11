@@ -1,12 +1,16 @@
 ﻿"""Declarative failure-oracle evaluation."""
 
+import json
 from enum import StrEnum
 from typing import Any
 
+from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
+from jsonschema.validators import validator_for
 from pydantic import BaseModel, ConfigDict
 
 from reproforge.core.models import (
     ExceptionSignatureOracle,
+    JsonSchemaExpectationOracle,
     ResponseExpectationOracle,
     ResponseSignatureOracle,
 )
@@ -72,18 +76,54 @@ def evaluate_exception_oracle(
 
 
 def evaluate_response_oracle(
-    oracle: ResponseSignatureOracle | ResponseExpectationOracle,
+    oracle: (
+        ResponseSignatureOracle
+        | ResponseExpectationOracle
+        | JsonSchemaExpectationOracle
+    ),
     response: dict[str, Any],
 ) -> OracleEvaluation:
-    """Evaluate normalized response content against a deterministic oracle.
+    """Evaluate normalized response content against a declared oracle."""
+    if isinstance(oracle, JsonSchemaExpectationOracle):
+        content = response.get("content")
+        if not isinstance(content, str):
+            return OracleEvaluation(
+                outcome=ReplayOutcome.FAIL,
+                reason=(
+                    "Expected a JSON text response, but normalized "
+                    "response content was missing or not a string."
+                ),
+            )
 
-    response_signature:
-        A matching pattern means the target failure was reproduced.
+        try:
+            instance = json.loads(content)
+        except json.JSONDecodeError as exc:
+            return OracleEvaluation(
+                outcome=ReplayOutcome.FAIL,
+                reason=(
+                    "Response content is not valid JSON "
+                    f"(line {exc.lineno}, column {exc.colno}): {exc.msg}."
+                ),
+            )
 
-    response_expectation:
-        A matching pattern means the response satisfied the expectation.
-        A mismatch means the target failure was reproduced.
-    """
+        validator_type = validator_for(oracle.json_schema)
+        validator = validator_type(oracle.json_schema)
+
+        try:
+            validator.validate(instance)
+        except JsonSchemaValidationError as exc:
+            return OracleEvaluation(
+                outcome=ReplayOutcome.FAIL,
+                reason=(
+                    "Response JSON does not match the declared "
+                    f"JSON Schema: {exc.message}."
+                ),
+            )
+
+        return OracleEvaluation(
+            outcome=ReplayOutcome.PASS,
+            reason="Response JSON matches the declared JSON Schema.",
+        )
 
     if "content" not in response:
         return OracleEvaluation(

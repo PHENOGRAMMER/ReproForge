@@ -12,6 +12,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from reproforge.core.models import (
+    JsonSchemaExpectationOracle,
     ResponseExpectationOracle,
     ResponseSignatureOracle,
     WorkloadSpec,
@@ -281,7 +282,11 @@ def _response_statistics(
 
     if not isinstance(
         oracle,
-        (ResponseSignatureOracle, ResponseExpectationOracle),
+        (
+            ResponseSignatureOracle,
+            ResponseExpectationOracle,
+            JsonSchemaExpectationOracle,
+        ),
     ):
         return None
 
