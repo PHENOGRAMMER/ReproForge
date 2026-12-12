@@ -6,6 +6,7 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, Field
 
 from reproforge.core.models import (
+    CompletionIntegrityOracle,
     JsonSchemaExpectationOracle,
     RequestSpec,
     ResponseExpectationOracle,
@@ -170,6 +171,7 @@ class RequestMinimizer:
                 ResponseSignatureOracle,
                 ResponseExpectationOracle,
                 JsonSchemaExpectationOracle,
+                CompletionIntegrityOracle,
             ),
         ):
             protected_ids.add(oracle.request_id)

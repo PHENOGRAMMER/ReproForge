@@ -65,6 +65,76 @@ class ResponseExpectationOracle(WorkloadModel):
     value: str = Field(min_length=1)
 
 
+class CompletionIntegrityOracle(WorkloadModel):
+    """Validate generation termination and required completion markers."""
+
+    kind: Literal["completion_integrity"]
+    request_id: str = Field(min_length=1, max_length=128)
+
+    accepted_finish_reasons: list[str] = Field(
+        default_factory=lambda: ["stop"],
+        min_length=1,
+    )
+    truncation_finish_reasons: list[str] = Field(
+        default_factory=lambda: ["length"],
+        min_length=1,
+    )
+
+    required_markers: list[str] = Field(default_factory=list)
+    require_finish_reason: bool = True
+
+    @model_validator(mode="after")
+    def validate_completion_contract(self) -> "CompletionIntegrityOracle":
+        for field_name, values in (
+            ("accepted_finish_reasons", self.accepted_finish_reasons),
+            ("truncation_finish_reasons", self.truncation_finish_reasons),
+        ):
+            if any(not value.strip() for value in values):
+                raise ValueError(
+                    f"{field_name} entries must be non-empty strings"
+                )
+
+            normalized = [value.casefold() for value in values]
+
+            if len(normalized) != len(set(normalized)):
+                raise ValueError(
+                    f"{field_name} must not contain duplicate values"
+                )
+
+        accepted = {
+            value.casefold()
+            for value in self.accepted_finish_reasons
+        }
+        truncated = {
+            value.casefold()
+            for value in self.truncation_finish_reasons
+        }
+
+        if accepted.intersection(truncated):
+            raise ValueError(
+                "accepted_finish_reasons and "
+                "truncation_finish_reasons must not overlap"
+            )
+
+        if any(not marker.strip() for marker in self.required_markers):
+            raise ValueError(
+                "required_markers entries must be non-empty strings"
+            )
+
+        if len(self.required_markers) != len(set(self.required_markers)):
+            raise ValueError(
+                "required_markers must not contain duplicates"
+            )
+
+        if not self.require_finish_reason and not self.required_markers:
+            raise ValueError(
+                "At least one required marker is needed when "
+                "require_finish_reason is false"
+            )
+
+        return self
+
+
 class JsonSchemaExpectationOracle(WorkloadModel):
     """Require response content to be valid JSON matching a schema."""
 
@@ -90,6 +160,7 @@ FailureOracle = Annotated[
     ExceptionSignatureOracle
     | ResponseSignatureOracle
     | ResponseExpectationOracle
+    | CompletionIntegrityOracle
     | JsonSchemaExpectationOracle,
     Field(discriminator="kind"),
 ]
@@ -163,6 +234,7 @@ class WorkloadSpec(WorkloadModel):
             (
                 ResponseSignatureOracle,
                 ResponseExpectationOracle,
+                CompletionIntegrityOracle,
                 JsonSchemaExpectationOracle,
             ),
         ):

@@ -57,6 +57,23 @@ class SyntheticAdapter:
             )
         self._response_overrides = response_overrides
 
+        finish_reason_overrides = (config or {}).get(
+            "finish_reason_overrides",
+            {},
+        )
+        if not isinstance(finish_reason_overrides, dict) or any(
+            not isinstance(request_id, str)
+            or not request_id
+            or not isinstance(reason, str)
+            or not reason.strip()
+            for request_id, reason in finish_reason_overrides.items()
+        ):
+            raise SyntheticAdapterError(
+                "finish_reason_overrides must map non-empty request IDs "
+                "to non-empty finish reasons"
+            )
+        self._finish_reason_overrides = finish_reason_overrides
+
     def execute(self, request: RequestSpec) -> dict[str, Any]:
         """Execute a synthetic state transition or inference request."""
 
@@ -139,11 +156,16 @@ class SyntheticAdapter:
             request.id,
             f"synthetic response: {prompt}",
         )
-        return {
+        response = {
             "request_id": request.id,
             "output": content,
             "content": content,
         }
+        if request.id in self._finish_reason_overrides:
+            response["finish_reason"] = (
+                self._finish_reason_overrides[request.id]
+            )
+        return response
 
     def close(self) -> None:
         """Synthetic adapter has no external resources to release."""

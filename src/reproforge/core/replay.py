@@ -10,6 +10,7 @@ from reproforge.adapters.base import InferenceAdapter
 from reproforge.adapters.openai_compatible import OpenAICompatibleAdapter
 from reproforge.adapters.synthetic import SyntheticAdapter
 from reproforge.core.models import (
+    CompletionIntegrityOracle,
     ExceptionSignatureOracle,
     JsonSchemaExpectationOracle,
     ResponseExpectationOracle,
@@ -216,6 +217,7 @@ class ReplayEngine:
                             ResponseSignatureOracle,
                             ResponseExpectationOracle,
                             JsonSchemaExpectationOracle,
+                            CompletionIntegrityOracle,
                         ),
                     )
                     and request.id == oracle.request_id
@@ -254,6 +256,7 @@ class ReplayEngine:
                 ResponseSignatureOracle,
                 ResponseExpectationOracle,
                 JsonSchemaExpectationOracle,
+                CompletionIntegrityOracle,
             ),
         ):
             return self._inconclusive_attempt(

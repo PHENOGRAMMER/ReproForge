@@ -12,6 +12,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from reproforge.core.models import (
+    CompletionIntegrityOracle,
     JsonSchemaExpectationOracle,
     ResponseExpectationOracle,
     ResponseSignatureOracle,
@@ -286,6 +287,7 @@ def _response_statistics(
             ResponseSignatureOracle,
             ResponseExpectationOracle,
             JsonSchemaExpectationOracle,
+            CompletionIntegrityOracle,
         ),
     ):
         return None
