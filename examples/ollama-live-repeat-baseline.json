@@ -20,9 +20,9 @@
   },
   "requests": [
     {
-      "id": "ollama-repeat-request-001",
+      "id": "baseline-request-001",
       "input": {
-        "prompt": "Reply with exactly this text and nothing else: REPROFORGE_OLLAMA_OK"
+        "prompt": "Reply with exactly this text and nothing else: REPROFORGE_BASELINE_OK"
       },
       "parameters": {
         "temperature": 0,
@@ -32,13 +32,15 @@
   ],
   "failure_oracle": {
     "kind": "response_expectation",
-    "request_id": "ollama-repeat-request-001",
+    "request_id": "baseline-request-001",
     "match": "contains",
-    "value": "REPROFORGE_OLLAMA_OK"
+    "value": "REPROFORGE_BASELINE_OK"
   },
   "minimization": {
     "enabled": false,
-    "reduction_units": ["requests"],
+    "reduction_units": [
+      "requests"
+    ],
     "preserve_order": true
   }
 }

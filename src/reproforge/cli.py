@@ -18,6 +18,7 @@ from reproforge.core.comparison import (
     compare_analysis_reports,
     load_analysis_report,
 )
+from reproforge.core.diagnostics import diagnose_failure
 from reproforge.core.loader import WorkloadFileError, load_workload
 from reproforge.core.oracle import ReplayOutcome
 from reproforge.core.replay import ReplayEngine, ReplayReport
@@ -47,6 +48,32 @@ def run_replay(workload_path: Path) -> int:
     report = ReplayEngine().replay(workload)
     print(json.dumps(report.model_dump(mode="json"), indent=2))
     return _exit_code(report.outcome)
+
+
+def run_diagnose(
+    workload_path: Path,
+    output_path: Path | None = None,
+) -> int:
+    try:
+        workload = load_workload(workload_path)
+    except (WorkloadFileError, ValidationError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    replay = ReplayEngine().replay(workload)
+    diagnosis = diagnose_failure(workload, replay)
+    serialized = json.dumps(diagnosis.model_dump(mode="json"), indent=2)
+
+    if output_path is not None:
+        try:
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(serialized + "\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"Could not write diagnosis report: {exc}", file=sys.stderr)
+            return 2
+
+    print(serialized)
+    return 0
 
 
 def run_analyze(
@@ -490,6 +517,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     replay_parser.add_argument("workload_path", type=Path)
 
+    diagnose_parser = subparsers.add_parser(
+        "diagnose",
+        help="Replay a workload and diagnose the recorded outcome.",
+    )
+    diagnose_parser.add_argument("workload_path", type=Path)
+    diagnose_parser.add_argument(
+        "--output",
+        type=Path,
+        help="Optional path for the diagnosis JSON report.",
+    )
+
     analyze_parser = subparsers.add_parser(
         "analyze",
         help="Run a workload and calculate experiment analytics.",
@@ -609,6 +647,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "replay":
         return run_replay(args.workload_path)
+
+    if args.command == "diagnose":
+        return run_diagnose(args.workload_path, args.output)
 
     if args.command == "analyze":
         return run_analyze(

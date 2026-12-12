@@ -1,25 +1,31 @@
 ﻿{
   "schema_version": "1.0",
   "workload_id": "lmstudio-qwen3-repeat-baseline-001",
-  "description": "First live inference test using Qwen3 4B through LM Studio.",
+  "description": "Six repeated inference attempts against LM Studio Qwen3 4B Instruct for latency and response-consistency analysis.",
   "target": {
     "adapter": "openai_compatible",
     "config": {
       "base_url": "http://localhost:1234/v1",
       "model": "qwen3-4b-instruct-2507",
-      "timeout_seconds": 90
+      "timeout_seconds": 120,
+      "runtime_metadata": {
+        "runtime_name": "LM Studio",
+        "context_length": 4096,
+        "max_concurrent_predictions": 1,
+        "quantization": "Q4_K_M"
+      }
     }
   },
   "execution": {
     "seed": 42,
-    "timeout_seconds": 120,
-    "repeat_count": 5
+    "timeout_seconds": 150,
+    "repeat_count": 6
   },
   "requests": [
     {
-      "id": "lmstudio-request-001",
+      "id": "baseline-request-001",
       "input": {
-        "prompt": "Reply with exactly this text: REPROFORGE_LMSTUDIO_OK"
+        "prompt": "Reply with exactly this text and nothing else: REPROFORGE_BASELINE_OK"
       },
       "parameters": {
         "temperature": 0,
@@ -28,8 +34,10 @@
     }
   ],
   "failure_oracle": {
-    "kind": "exception_signature",
-    "exception_type": "ExpectedInferenceFailure"
+    "kind": "response_expectation",
+    "request_id": "baseline-request-001",
+    "match": "contains",
+    "value": "REPROFORGE_BASELINE_OK"
   },
   "minimization": {
     "enabled": false,
