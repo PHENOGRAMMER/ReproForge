@@ -7,14 +7,19 @@ from hashlib import sha256
 from importlib.metadata import PackageNotFoundError, version
 from math import isclose
 from pathlib import Path
+from typing import Literal
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from reproforge.core.adaptive_replay import (
     AdaptiveReplayPolicy,
     AdaptiveReplayReport,
     allocate_candidate_alpha,
+)
+from reproforge.core.diagnostics import (
+    DiagnosisReport,
+    diagnose_failure,
 )
 from reproforge.core.models import WorkloadSpec
 from reproforge.core.oracle import ReplayOutcome
@@ -27,11 +32,18 @@ from reproforge.minimizers.adaptive_request_minimizer import (
 )
 from reproforge.minimizers.request_minimizer import MinimizationReport
 
-_CONTENT_FILES = {
+_SCHEMA_1_0_CONTENT_FILES = {
     "original_workload.json",
     "minimized_workload.json",
     "minimization_report.json",
     "final_replay_report.json",
+}
+
+_SCHEMA_1_1_CONTENT_FILES = {
+    *_SCHEMA_1_0_CONTENT_FILES,
+    "original_replay_report.json",
+    "original_diagnosis.json",
+    "minimized_diagnosis.json",
 }
 
 _MAX_ENTRY_SIZE = 50 * 1024 * 1024
@@ -45,10 +57,69 @@ class CapsuleVerificationReport(BaseModel):
     errors: list[str] = Field(default_factory=list)
 
 
+class _DiagnosisEvidenceEnvelope(BaseModel):
+    """Bind a diagnosis to the exact replay evidence it analyzes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal["1.0"] = "1.0"
+    replay_report_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    diagnosis: DiagnosisReport
+
+
 def _json_bytes(data: object) -> bytes:
     return (
         json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     ).encode("utf-8")
+
+
+def _diagnosis_evidence_bytes(
+    replay_bytes: bytes,
+    diagnosis: DiagnosisReport,
+) -> bytes:
+    """Serialize a diagnosis with a hash of its exact replay evidence."""
+
+    envelope = _DiagnosisEvidenceEnvelope(
+        replay_report_sha256=sha256(replay_bytes).hexdigest(),
+        diagnosis=diagnosis,
+    )
+
+    return _json_bytes(envelope.model_dump(mode="json"))
+
+
+def _validate_diagnosis_evidence(
+    envelope_bytes: bytes,
+    replay_bytes: bytes,
+    workload: WorkloadSpec,
+    replay: ReplayReport,
+) -> None:
+    """Validate the diagnosis, its workload and its exact replay reference."""
+
+    envelope = _DiagnosisEvidenceEnvelope.model_validate_json(
+        envelope_bytes
+    )
+
+    actual_replay_hash = sha256(replay_bytes).hexdigest()
+
+    if envelope.replay_report_sha256 != actual_replay_hash:
+        raise ValueError(
+            "Diagnosis replay hash does not match its archived replay report."
+        )
+
+    if envelope.diagnosis.workload_id != workload.workload_id:
+        raise ValueError(
+            "Diagnosis belongs to a different workload."
+        )
+
+    expected_diagnosis = diagnose_failure(workload, replay)
+
+    if (
+        envelope.diagnosis.model_dump(mode="json")
+        != expected_diagnosis.model_dump(mode="json")
+    ):
+        raise ValueError(
+            "Archived diagnosis does not match the referenced replay evidence."
+        )
 
 
 def _tool_version() -> str:
@@ -465,9 +536,49 @@ def create_capsule(
         raise ValueError(
             "The minimisation report does not match its workload.")
 
+    if isinstance(
+        minimization_report,
+        AdaptiveMinimizationReport,
+    ):
+        original_replay_report = (
+            minimization_report.original_adaptive_report.to_replay_report()
+        )
+    else:
+        original_replay_report = (
+            minimization_report.original_replay_report
+        )
+
+    if original_replay_report.workload_id != original_workload.workload_id:
+        raise ValueError(
+            "The original replay belongs to a different workload."
+        )
+
+    original_diagnosis = diagnose_failure(
+        original_workload,
+        original_replay_report,
+    )
+
+    minimized_diagnosis = diagnose_failure(
+        minimization_report.minimized_workload,
+        final_replay_report,
+    )
+
+    original_replay_bytes = _json_bytes(
+        original_replay_report.model_dump(mode="json")
+    )
+
+    final_replay_bytes = _json_bytes(
+        final_replay_report.model_dump(mode="json")
+    )
+
     files = {
         "original_workload.json": _json_bytes(
             original_workload.model_dump(mode="json")
+        ),
+        "original_replay_report.json": original_replay_bytes,
+        "original_diagnosis.json": _diagnosis_evidence_bytes(
+            original_replay_bytes,
+            original_diagnosis,
         ),
         "minimized_workload.json": _json_bytes(
             minimization_report.minimized_workload.model_dump(mode="json")
@@ -478,14 +589,16 @@ def create_capsule(
                 exclude={"minimized_workload"},
             )
         ),
-        "final_replay_report.json": _json_bytes(
-            final_replay_report.model_dump(mode="json")
+        "final_replay_report.json": final_replay_bytes,
+        "minimized_diagnosis.json": _diagnosis_evidence_bytes(
+            final_replay_bytes,
+            minimized_diagnosis,
         ),
     }
 
     manifest = {
         "format": "reproforge-failure-capsule",
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "workload_id": original_workload.workload_id,
         "tool_version": _tool_version(),
         "created_at": datetime.now(UTC).isoformat(),
@@ -541,16 +654,6 @@ def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
             if len(names) != len(set(names)):
                 raise ValueError("The capsule contains duplicate filenames.")
 
-            expected_names = _CONTENT_FILES | {"manifest.json"}
-
-            if set(names) != expected_names:
-                missing = expected_names - set(names)
-                unexpected = set(names) - expected_names
-                raise ValueError(
-                    f"Unexpected capsule contents. Missing: {sorted(missing)}; "
-                    f"unexpected: {sorted(unexpected)}"
-                )
-
             total_size = 0
 
             for entry in entries:
@@ -577,21 +680,37 @@ def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
             if manifest.get("format") != "reproforge-failure-capsule":
                 raise ValueError("Unrecognized capsule format.")
 
-            if manifest.get("schema_version") != "1.0":
+            schema_version = manifest.get("schema_version")
+
+            if schema_version == "1.0":
+                content_files = _SCHEMA_1_0_CONTENT_FILES
+            elif schema_version == "1.1":
+                content_files = _SCHEMA_1_1_CONTENT_FILES
+            else:
                 raise ValueError("Unsupported capsule schema version.")
+
+            expected_names = content_files | {"manifest.json"}
+
+            if set(names) != expected_names:
+                missing = expected_names - set(names)
+                unexpected = set(names) - expected_names
+                raise ValueError(
+                    f"Unexpected capsule contents. Missing: {sorted(missing)}; "
+                    f"unexpected: {sorted(unexpected)}"
+                )
 
             manifest_files = manifest.get("files")
 
             if not isinstance(manifest_files, dict):
                 raise ValueError("The manifest files field is invalid.")
 
-            if set(manifest_files) != _CONTENT_FILES:
+            if set(manifest_files) != content_files:
                 raise ValueError(
                     "The manifest does not describe the expected files.")
 
             contents: dict[str, bytes] = {}
 
-            for name in sorted(_CONTENT_FILES):
+            for name in sorted(content_files):
                 metadata = manifest_files[name]
 
                 if not isinstance(metadata, dict):
@@ -633,6 +752,12 @@ def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
             contents["minimized_workload.json"]
         )
         minimization = json.loads(contents["minimization_report.json"])
+
+        if not isinstance(minimization, dict):
+            raise ValueError(
+                "The minimization report must be a JSON object."
+            )
+
         replay = ReplayReport.model_validate_json(
             contents["final_replay_report.json"]
         )
@@ -650,6 +775,30 @@ def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
         ):
             raise ValueError(
                 "Workload IDs are inconsistent across capsule files.")
+
+        if schema_version == "1.1":
+            original_replay = ReplayReport.model_validate_json(
+                contents["original_replay_report.json"]
+            )
+
+            if original_replay.workload_id != workload_id:
+                raise ValueError(
+                    "The original replay belongs to another workload."
+                )
+
+            _validate_diagnosis_evidence(
+                contents["original_diagnosis.json"],
+                contents["original_replay_report.json"],
+                original,
+                original_replay,
+            )
+
+            _validate_diagnosis_evidence(
+                contents["minimized_diagnosis.json"],
+                contents["final_replay_report.json"],
+                minimized,
+                replay,
+            )
 
         if minimization.get("status") != "completed":
             raise ValueError("The minimisation report is not complete.")
@@ -675,6 +824,22 @@ def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
                     }
                 )
             )
+
+            if schema_version == "1.1":
+                projected_original_replay = (
+                    adaptive_minimization.original_adaptive_report
+                    .to_replay_report()
+                )
+
+                if (
+                    projected_original_replay.model_dump(mode="json")
+                    != original_replay.model_dump(mode="json")
+                ):
+                    raise ValueError(
+                        "Original replay does not match the adaptive "
+                        "replay evidence."
+                    )
+
             _validate_adaptive_minimization_evidence(
                 adaptive_minimization
             )
@@ -727,6 +892,33 @@ def verify_capsule(capsule_path: Path) -> CapsuleVerificationReport:
             if replay.outcome is not expected_replay_outcome:
                 raise ValueError(
                     "Final replay outcome is inconsistent with its attempts."
+                )
+        elif schema_version == "1.1":
+            standard_minimization = MinimizationReport.model_validate(
+                {
+                    **minimization,
+                    "minimized_workload": minimized.model_dump(
+                        mode="python"
+                    ),
+                }
+            )
+
+            if (
+                standard_minimization.original_replay_report.model_dump(
+                    mode="json"
+                )
+                != original_replay.model_dump(mode="json")
+            ):
+                raise ValueError(
+                    "Original replay does not match the minimization report."
+                )
+
+            if (
+                standard_minimization.original_outcome
+                is not standard_minimization.original_replay_report.outcome
+            ):
+                raise ValueError(
+                    "Original outcome does not match the original replay report."
                 )
 
         original_ids = [request.id for request in original.requests]

@@ -52,9 +52,12 @@ def test_capsule_contains_evidence_and_valid_checksums(tmp_path):
 
         expected_files = {
             "original_workload.json",
+            "original_replay_report.json",
+            "original_diagnosis.json",
             "minimized_workload.json",
             "minimization_report.json",
             "final_replay_report.json",
+            "minimized_diagnosis.json",
             "manifest.json",
         }
 
@@ -63,7 +66,7 @@ def test_capsule_contains_evidence_and_valid_checksums(tmp_path):
         manifest = json.loads(archive.read("manifest.json"))
 
         assert manifest["format"] == "reproforge-failure-capsule"
-        assert manifest["schema_version"] == "1.0"
+        assert manifest["schema_version"] == "1.1"
 
         for name, metadata in manifest["files"].items():
             content = archive.read(name)
@@ -85,6 +88,39 @@ def test_capsule_contains_evidence_and_valid_checksums(tmp_path):
         )
 
         assert replay["outcome"] == "FAIL"
+
+        original_replay_bytes = archive.read("original_replay_report.json")
+        final_replay_bytes = archive.read("final_replay_report.json")
+
+        original_diagnosis = json.loads(
+            archive.read("original_diagnosis.json")
+        )
+        minimized_diagnosis = json.loads(
+            archive.read("minimized_diagnosis.json")
+        )
+
+        assert original_diagnosis["schema_version"] == "1.0"
+        assert minimized_diagnosis["schema_version"] == "1.0"
+
+        assert (
+            original_diagnosis["replay_report_sha256"]
+            == hashlib.sha256(original_replay_bytes).hexdigest()
+        )
+
+        assert (
+            minimized_diagnosis["replay_report_sha256"]
+            == hashlib.sha256(final_replay_bytes).hexdigest()
+        )
+
+        assert (
+            original_diagnosis["diagnosis"]["workload_id"]
+            == workload.workload_id
+        )
+
+        assert (
+            minimized_diagnosis["diagnosis"]["workload_id"]
+            == workload.workload_id
+        )
 
 
 def test_capsule_rejects_non_reproducing_final_workload(tmp_path):

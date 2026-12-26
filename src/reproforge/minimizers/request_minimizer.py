@@ -41,6 +41,7 @@ class MinimizationStep(BaseModel):
 class MinimizationReport(BaseModel):
     workload_id: str
     status: Literal["not_reproduced", "completed"]
+    original_replay_report: ReplayReport
     original_outcome: ReplayOutcome
     final_outcome: ReplayOutcome
 
@@ -195,6 +196,7 @@ class RequestMinimizer:
             return MinimizationReport(
                 workload_id=workload.workload_id,
                 status="not_reproduced",
+                original_replay_report=initial_report,
                 original_outcome=initial_report.outcome,
                 final_outcome=initial_report.outcome,
                 minimum_failure_count=policy.minimum_failure_count,
@@ -376,6 +378,7 @@ class RequestMinimizer:
         return MinimizationReport(
             workload_id=workload.workload_id,
             status="completed",
+            original_replay_report=initial_report,
             original_outcome=initial_report.outcome,
             final_outcome=current_report.outcome,
             minimum_failure_count=policy.minimum_failure_count,

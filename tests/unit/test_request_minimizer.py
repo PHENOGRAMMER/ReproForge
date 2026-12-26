@@ -1,9 +1,11 @@
-﻿from pathlib import Path
+﻿from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 from reproforge.core.loader import load_workload
 from reproforge.core.models import WorkloadSpec
 from reproforge.core.oracle import ReplayOutcome
+from reproforge.core.replay import ReplayAttempt, ReplayReport
 from reproforge.core.statistics import wilson_score_interval
 from reproforge.minimizers import RequestMinimizer
 
@@ -26,9 +28,18 @@ class ScriptedReplayRunner:
     def replay(self, workload):
         self.calls.append([request.id for request in workload.requests])
         outcome = next(self._outcomes)
-        return SimpleNamespace(
+        return ReplayReport(
+            workload_id=workload.workload_id,
             outcome=outcome,
-            attempts=[SimpleNamespace(outcome=outcome)],
+            attempts=[
+                ReplayAttempt(
+                    attempt=1,
+                    outcome=outcome,
+                    started_at=datetime(2024, 1, 1, tzinfo=UTC),
+                    duration_seconds=0.0,
+                    reason="Scripted test replay",
+                )
+            ],
         )
 
 
@@ -69,9 +80,19 @@ class FrequencyReplayRunner:
             if any(attempt.outcome is ReplayOutcome.FAIL for attempt in attempts)
             else ReplayOutcome.PASS
         )
-        return SimpleNamespace(
+        return ReplayReport(
+            workload_id=workload.workload_id,
             outcome=overall_outcome,
-            attempts=attempts,
+            attempts=[
+                ReplayAttempt(
+                    attempt=index + 1,
+                    outcome=attempt.outcome,
+                    started_at=datetime(2024, 1, 1, tzinfo=UTC),
+                    duration_seconds=0.0,
+                    reason="Frequency test replay",
+                )
+                for index, attempt in enumerate(attempts)
+            ],
         )
 
 
@@ -170,6 +191,7 @@ def test_minimizer_does_not_reduce_workload_without_original_failure():
     report = RequestMinimizer(runner).minimize(workload)
 
     assert report.status == "not_reproduced"
+    assert report.original_replay_report.workload_id == workload.workload_id
     assert report.minimized_request_ids == report.original_request_ids
     assert report.steps == []
     assert report.replay_count == 1
@@ -201,6 +223,7 @@ def test_minimizer_rejects_unstable_candidate():
     report = RequestMinimizer(runner).minimize(workload)
 
     assert report.status == "completed"
+    assert report.original_replay_report.workload_id == workload.workload_id
     assert report.original_failure_count == 5
     assert report.original_attempt_count == 5
     assert report.original_failure_rate == 1.0

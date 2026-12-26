@@ -178,5 +178,5 @@ def test_adaptive_minimize_exports_independently_verified_capsule(
 
     assert capsule_report.valid is True
     assert capsule_report.workload_id == payload["workload_id"]
-    assert len(capsule_report.verified_files) == 5
+    assert len(capsule_report.verified_files) == 8
     assert capsule_report.errors == []

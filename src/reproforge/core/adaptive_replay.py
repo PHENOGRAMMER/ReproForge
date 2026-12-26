@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from reproforge.core.models import WorkloadSpec
 from reproforge.core.oracle import ReplayOutcome
-from reproforge.core.replay import ReplayAttempt, ReplayEngine
+from reproforge.core.replay import ReplayAttempt, ReplayEngine, ReplayReport
 from reproforge.core.statistics import (
     BetaBinomialMixtureConfidenceSequence,
     beta_binomial_mixture_confidence_sequence,
@@ -92,6 +92,42 @@ class AdaptiveReplayReport(BaseModel):
 
     decision: AdaptiveDecision
     reason: str
+
+    def to_replay_report(self) -> ReplayReport:
+        """Project adaptive attempt evidence into a standard replay report.
+
+        The adaptive statistical decision is deliberately not used as
+        the aggregate replay outcome.
+        """
+
+        if not self.attempts:
+            raise ValueError(
+                "Adaptive replay report must contain at least one attempt."
+            )
+
+        if self.replay_count != len(self.attempts):
+            raise ValueError(
+                "Adaptive replay count is inconsistent with its attempts."
+            )
+
+        if any(
+            attempt.outcome is ReplayOutcome.FAIL
+            for attempt in self.attempts
+        ):
+            outcome = ReplayOutcome.FAIL
+        elif any(
+            attempt.outcome is ReplayOutcome.INCONCLUSIVE
+            for attempt in self.attempts
+        ):
+            outcome = ReplayOutcome.INCONCLUSIVE
+        else:
+            outcome = ReplayOutcome.PASS
+
+        return ReplayReport(
+            workload_id=self.workload_id,
+            outcome=outcome,
+            attempts=self.attempts,
+        )
 
 
 def allocate_candidate_alpha(
