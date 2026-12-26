@@ -38,19 +38,7 @@ def _exit_code(outcome: ReplayOutcome) -> int:
     return 0
 
 
-def run_replay(workload_path: Path) -> int:
-    try:
-        workload = load_workload(workload_path)
-    except (WorkloadFileError, ValidationError) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        return 2
-
-    report = ReplayEngine().replay(workload)
-    print(json.dumps(report.model_dump(mode="json"), indent=2))
-    return _exit_code(report.outcome)
-
-
-def run_diagnose(
+def run_replay(
     workload_path: Path,
     output_path: Path | None = None,
 ) -> int:
@@ -60,8 +48,53 @@ def run_diagnose(
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
-    replay = ReplayEngine().replay(workload)
-    diagnosis = diagnose_failure(workload, replay)
+    report = ReplayEngine().replay(workload)
+    serialized = json.dumps(report.model_dump(mode="json"), indent=2)
+
+    if output_path is not None:
+        try:
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(serialized + "\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"Could not write replay report: {exc}", file=sys.stderr)
+            return 2
+
+    print(serialized)
+    return _exit_code(report.outcome)
+
+def load_replay_report(path: Path) -> ReplayReport:
+    """Load and validate a saved replay report without executing a workload."""
+
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Could not read replay report: {exc}") from exc
+
+    try:
+        return ReplayReport.model_validate(payload)
+    except ValidationError as exc:
+        raise ValueError(f"Invalid replay report: {exc}") from exc
+
+
+def run_diagnose(
+    workload_path: Path,
+    output_path: Path | None = None,
+    replay_report_path: Path | None = None,
+) -> int:
+    try:
+        workload = load_workload(workload_path)
+
+        if replay_report_path is None:
+            replay = ReplayEngine().replay(workload)
+        else:
+            replay = load_replay_report(replay_report_path)
+
+        diagnosis = diagnose_failure(workload, replay)
+
+    except (WorkloadFileError, ValidationError, ValueError) as exc:
+        print(f"Diagnosis error: {exc}", file=sys.stderr)
+        return 2
+
     serialized = json.dumps(diagnosis.model_dump(mode="json"), indent=2)
 
     if output_path is not None:
@@ -517,15 +550,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     replay_parser.add_argument("workload_path", type=Path)
 
+    replay_parser.add_argument(
+        "--output",
+        type=Path,
+        help="Optional path for the replay JSON report.",
+    )
+
     diagnose_parser = subparsers.add_parser(
         "diagnose",
-        help="Replay a workload and diagnose the recorded outcome.",
+        help="Diagnose a workload using a new replay or saved replay evidence.",
     )
     diagnose_parser.add_argument("workload_path", type=Path)
     diagnose_parser.add_argument(
         "--output",
         type=Path,
         help="Optional path for the diagnosis JSON report.",
+    )
+    diagnose_parser.add_argument(
+        "--replay-report",
+        type=Path,
+        help="Use a saved replay report instead of executing the workload.",
     )
 
     analyze_parser = subparsers.add_parser(
@@ -646,10 +690,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "replay":
-        return run_replay(args.workload_path)
+        return run_replay(args.workload_path, args.output)
 
     if args.command == "diagnose":
-        return run_diagnose(args.workload_path, args.output)
+        return run_diagnose(
+            args.workload_path,
+            args.output,
+            args.replay_report,
+        )
 
     if args.command == "analyze":
         return run_analyze(
